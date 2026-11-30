@@ -53,6 +53,20 @@ const userPasswordUpdateSchema = z.object({
   password: z.string().min(8).max(200),
 });
 
+// Self-service password change for a signed-in staff user (Settings page).
+// Unlike userPasswordUpdateSchema above, the caller IS the account owner, so
+// this asks for (and verifies) the current password — same shape as
+// customerChangePasswordSchema's storefront equivalent.
+const userChangeOwnPasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Enter your current password").max(200),
+    newPassword: z.string().min(8, "Password must be at least 8 characters").max(200),
+  })
+  .refine((data) => data.newPassword !== data.currentPassword, {
+    message: "Choose a password you haven't used before",
+    path: ["newPassword"],
+  });
+
 // ---------------------------------------------------------------------------
 // Customer accounts (storefront sign-up / sign-in)
 // ---------------------------------------------------------------------------
@@ -682,6 +696,7 @@ module.exports = {
   userRolesUpdateSchema,
   userPinUpdateSchema,
   userPasswordUpdateSchema,
+  userChangeOwnPasswordSchema,
   customerRegisterSchema,
   customerVerifyOtpSchema,
   customerResendOtpSchema,
