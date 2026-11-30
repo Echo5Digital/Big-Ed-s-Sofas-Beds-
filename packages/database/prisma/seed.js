@@ -20,6 +20,7 @@ const PERMISSIONS = [
   { key: "reports:view", description: "View the Reports page (admin/super admin only)" },
   { key: "messages:read", description: "View contact form messages" },
   { key: "messages:write", description: "Mark messages read/important, delete messages" },
+  { key: "advertisements:send", description: "Compose and send advertisement emails to customers" },
   { key: "pos:register:open", description: "Open a POS register session" },
   { key: "pos:register:close", description: "Close out a POS register session" },
   { key: "pos:register:approve-reopen", description: "Approve or deny a stuck register's reopen request" },
@@ -45,6 +46,7 @@ const ROLE_PERMISSIONS = {
     "reports:read",
     "messages:read",
     "messages:write",
+    "advertisements:send",
     "pos:register:approve-reopen",
   ],
   SALESMAN: [

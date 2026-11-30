@@ -51,6 +51,7 @@ model User {
   posPinUpdatedAt        DateTime?
   roles                  UserRole[]
   auditLogs              AuditLog[]
+  advertisements         Advertisement[]
   purchaseOrdersCreated  PurchaseOrder[]         @relation("POCreatedBy")
   purchaseOrdersApproved PurchaseOrder[]         @relation("POApprovedBy")
   goodsReceipts          GoodsReceipt[]
@@ -117,6 +118,62 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([userId])
   @@index([createdAt])
+}
+
+// A marketing/announcement email blast composed by staff (Users →
+// Advertisement page) and sent to a chosen set of customers. Recipient
+// emails are resolved once at send time — deduped across Customer's
+// [email, channel] uniqueness (see CustomerChannel below: the same email can
+// have both an ONLINE and a POS row) — and frozen into AdvertisementRecipient
+// rows, so this history stays accurate even if a Customer row is edited or
+// deleted afterward.
+model Advertisement {
+  id             String                   @id @default(uuid())
+  subject        String
+  bodyText       String
+  imageUrl       String?
+  imagePublicId  String?
+  createdById    String
+  createdBy      User                     @relation(fields: [createdById], references: [id])
+  recipientCount Int
+  sentCount      Int                      @default(0)
+  failedCount    Int                      @default(0)
+  status         AdvertisementStatus      @default(SENDING)
+  createdAt      DateTime                 @default(now())
+  completedAt    DateTime?
+  recipients     AdvertisementRecipient[]
+
+  @@index([createdById])
+  @@index([createdAt])
+}
+
+// One row per resolved recipient email on an Advertisement, tracking
+// individual send status — sent one at a time in the background by the API
+// (see apps/api/src/routes/advertisements.routes.js), not all at once, so a
+// provider-side failure partway through a large batch is visible per
+// recipient instead of being an all-or-nothing result.
+model AdvertisementRecipient {
+  id              String                       @id @default(uuid())
+  advertisementId String
+  advertisement   Advertisement                @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
+  email           String
+  name            String?
+  status          AdvertisementRecipientStatus @default(PENDING)
+  error           String?
+  sentAt          DateTime?
+
+  @@index([advertisementId])
+}
+
+enum AdvertisementStatus {
+  SENDING
+  COMPLETED
+}
+
+enum AdvertisementRecipientStatus {
+  PENDING
+  SENT
+  FAILED
 }
 
 // ---------------------------------------------------------------------------

@@ -689,6 +689,24 @@ const posReturnCreateSchema = z.object({
   balancePayments: z.array(posPaymentEntrySchema).optional(),
 });
 
+// ---------------------------------------------------------------------------
+// Advertisements (admin → customer email blasts)
+// ---------------------------------------------------------------------------
+
+// recipientEmails is capped at 200 so one send can't overwhelm the configured
+// SMTP provider or read as a bulk/spam pattern to it — a larger list is sent
+// in multiple batches instead.
+const advertisementSendSchema = z.object({
+  subject: z.string().trim().min(1, "Subject is required").max(200),
+  bodyText: z.string().trim().min(1, "Message is required").max(5000),
+  imageUrl: z.string().url().optional().nullable(),
+  imagePublicId: z.string().optional().nullable(),
+  recipientEmails: z
+    .array(z.string().email())
+    .min(1, "Select at least one recipient")
+    .max(200, "You can send to at most 200 recipients at a time"),
+});
+
 module.exports = {
   loginSchema,
   userCreateSchema,
@@ -742,4 +760,5 @@ module.exports = {
   posSettleBalanceSchema,
   posCustomerCreateSchema,
   posReturnCreateSchema,
+  advertisementSendSchema,
 };

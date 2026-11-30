@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Users,
   UserCog,
+  Megaphone,
   ShoppingCart,
   Truck,
   BarChart3,
@@ -44,6 +45,7 @@ const NAV_ITEMS = [
   { label: "Deliveries", href: "/deliveries", icon: Truck, permission: "orders:read" },
   { label: "Registers", href: "/registers", icon: MonitorSmartphone, permission: "pos:register:approve-reopen" },
   { label: "Reports", href: "/reports", icon: BarChart3, permission: "reports:view" },
+  { label: "Advertisement", href: "/advertisement", icon: Megaphone, permission: "advertisements:send" },
   { label: "Users", href: "/users", icon: UserCog, permission: "users:manage" },
   { label: "Settings", href: "/settings", icon: Settings, permission: null },
 ];
