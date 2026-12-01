@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Tag } from "lucide-react";
 import Container from "@/components/ui/Container";
-import DoorbusterBook from "@/components/home/DoorbusterBook";
+import DoorbusterBook from "@/components/home/DoorbusterBookLoader";
 
 // The same 10 grand-opening promo flyers shown via ImageCarousel on
 // /grand-opening-sale (bedroom flyers B1-B6, living room flyers S1-S4) —
