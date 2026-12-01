@@ -8,6 +8,7 @@ import { blogPosts } from "@/lib/mock-data/blog";
 export const metadata = {
   title: "Blog | Big Ed's Sofas & Beds",
   description: "Furniture care tips and buying guides from Big Ed's Sofas & Beds.",
+  alternates: { canonical: "/blog" },
 };
 
 function formatDate(dateString) {

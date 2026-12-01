@@ -5,6 +5,7 @@ import PageHero from "@/components/ui/PageHero";
 export const metadata = {
   title: "Careers | Big Ed's Sofas & Beds",
   description: "Career opportunities at Big Ed's Sofas & Beds.",
+  alternates: { canonical: "/careers" },
 };
 
 export default function CareersPage() {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Calendar, Clock, ArrowLeft } from "lucide-react";
 import Container from "@/components/ui/Container";
 import { blogPosts } from "@/lib/mock-data/blog";
+import { getSiteUrl } from "@/lib/siteUrl";
 
 export function generateStaticParams() {
   return blogPosts.map((post) => ({ slug: post.slug }));
@@ -18,7 +19,27 @@ export async function generateMetadata({ params }) {
   return {
     title: `${post.title} | Big Ed's Sofas & Beds Blog`,
     description: post.excerpt,
+    alternates: { canonical: `/blog/${slug}` },
   };
+}
+
+function ArticleJsonLd({ post, siteUrl }) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: post.title,
+    description: post.excerpt,
+    image: post.image ? `${siteUrl}${post.image}` : undefined,
+    datePublished: post.date,
+    url: `${siteUrl}/blog/${post.slug}`,
+  };
+
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+    />
+  );
 }
 
 function formatDate(dateString) {
@@ -39,6 +60,7 @@ export default async function BlogPostPage({ params }) {
 
   return (
     <div className="pb-10">
+      <ArticleJsonLd post={post} siteUrl={getSiteUrl()} />
       <Container className="mt-6 max-w-3xl">
         <span className="inline-flex rounded-full bg-brand-gold px-3 py-1 text-xs font-bold text-brand-charcoal">
           {post.category}

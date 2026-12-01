@@ -3,6 +3,7 @@ import LegalPageLayout from "@/components/legal/LegalPageLayout";
 export const metadata = {
   title: "Shipping & Delivery | Big Ed's Sofas & Beds",
   description: "Shipping and delivery information for Big Ed's Sofas & Beds.",
+  alternates: { canonical: "/shipping-delivery" },
 };
 
 export default function ShippingDeliveryPage() {

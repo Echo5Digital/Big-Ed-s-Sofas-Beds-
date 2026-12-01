@@ -3,6 +3,7 @@ import LegalPageLayout from "@/components/legal/LegalPageLayout";
 export const metadata = {
   title: "Terms of Service | Big Ed's Sofas & Beds",
   description: "Terms of service for the Big Ed's Sofas & Beds website.",
+  alternates: { canonical: "/terms-of-service" },
 };
 
 export default function TermsOfServicePage() {

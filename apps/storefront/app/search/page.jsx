@@ -15,6 +15,11 @@ export async function generateMetadata({ searchParams }) {
   const query = (q ?? "").trim();
   return {
     title: query ? `Search results for "${query}" | Big Ed's Sofas & Beds` : "Search | Big Ed's Sofas & Beds",
+    // Canonicalizes every query variant to the bare /search page — search
+    // results are user-input-dependent and not meant to rank individually
+    // (same intent as robots.js already expressing for the cart/checkout/
+    // account pages: don't let search engines index infinite query strings).
+    alternates: { canonical: "/search" },
   };
 }
 

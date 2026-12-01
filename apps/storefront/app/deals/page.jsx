@@ -14,6 +14,7 @@ import { currentDaySeed } from "@/lib/currentDaySeed";
 export const metadata = {
   title: "Deals | Big Ed's Sofas & Beds",
   description: "Shop the best current markdowns on sofas, mattresses, bedroom sets and dining sets at Big Ed's Sofas & Beds.",
+  alternates: { canonical: "/deals" },
 };
 
 export default async function DealsPage() {

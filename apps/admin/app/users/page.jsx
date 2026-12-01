@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { UserPlus, Trash2 } from "lucide-react";
 import RequireAuth from "@/components/layout/RequireAuth";
 import PageHeader from "@/components/ui/PageHeader";
 import DataTable from "@/components/ui/DataTable";
@@ -323,6 +323,63 @@ function PasswordResetSection({ user, onDone }) {
   );
 }
 
+function DeleteUserSection({ user, isSelf, onDone }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState(null);
+
+  if (isSelf) return null;
+
+  async function handleDelete() {
+    setDeleting(true);
+    setError(null);
+    try {
+      await api.delete(`/users/${user.id}`);
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Failed to delete user.");
+      setDeleting(false);
+    }
+  }
+
+  if (!confirming) {
+    return (
+      <div className="border-t border-black/10 pt-4">
+        <Button type="button" variant="outline" className="border-red-200! text-red-700! hover:bg-red-50!" onClick={() => setConfirming(true)}>
+          Delete Account
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3 border-t border-black/10 pt-4">
+      <p className="text-sm text-brand-charcoal">
+        <span className="font-semibold">
+          {user.firstName} {user.lastName}
+        </span>{" "}
+        ({user.email}) will be permanently deleted from the database. This can&apos;t be undone.
+      </p>
+      <p className="text-xs text-brand-charcoal/60">
+        Their audit log, stock movement, payment, purchase order, and return history is kept, but will no longer show
+        who performed it. If they have any sales credited to them, the delete will be blocked — deactivate the
+        account instead to preserve that history.
+      </p>
+
+      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+      <div className="flex gap-3">
+        <Button icon={Trash2} onClick={handleDelete} disabled={deleting}>
+          {deleting ? "Deleting…" : "Delete Account"}
+        </Button>
+        <Button type="button" variant="outline" onClick={() => setConfirming(false)} disabled={deleting}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function EditUserModal({ user, isSelf, onClose, onDone }) {
   const [roleNames, setRoleNames] = useState(user?.roles ?? []);
   const [error, setError] = useState(null);
@@ -398,6 +455,8 @@ function EditUserModal({ user, isSelf, onClose, onDone }) {
             </Button>
           )}
         </div>
+
+        <DeleteUserSection user={user} isSelf={isSelf} onDone={onDone} />
       </div>
     </Modal>
   );

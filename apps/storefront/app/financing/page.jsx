@@ -7,6 +7,7 @@ import { financingProviders } from "@/lib/mock-data/site-config";
 export const metadata = {
   title: "Financing | Big Ed's Sofas & Beds",
   description: "Learn about flexible financing options available at Big Ed's Sofas & Beds.",
+  alternates: { canonical: "/financing" },
 };
 
 const highlights = [

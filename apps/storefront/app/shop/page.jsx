@@ -16,6 +16,7 @@ export const metadata = {
   title: "Shop All Furniture | Big Ed's Sofas & Beds",
   description:
     "Browse every category at Big Ed's Sofas & Beds — sofas, sectionals, recliners, bedroom sets, mattresses and dining sets.",
+  alternates: { canonical: "/shop" },
 };
 
 // Same full-catalog-plus-sidebar-filters treatment as /shop/[category] (see

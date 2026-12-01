@@ -10,6 +10,7 @@ import { blogPosts } from "@/lib/mock-data/blog";
 export const metadata = {
   title: "Site Map | Big Ed's Sofas & Beds",
   description: "A full listing of pages on the Big Ed's Sofas & Beds website.",
+  alternates: { canonical: "/sitemap" },
 };
 
 function SitemapSection({ title, links }) {

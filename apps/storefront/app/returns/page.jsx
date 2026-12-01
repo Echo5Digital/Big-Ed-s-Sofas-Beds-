@@ -3,6 +3,7 @@ import LegalPageLayout from "@/components/legal/LegalPageLayout";
 export const metadata = {
   title: "Returns | Big Ed's Sofas & Beds",
   description: "Return policy information for Big Ed's Sofas & Beds.",
+  alternates: { canonical: "/returns" },
 };
 
 export default function ReturnsPage() {

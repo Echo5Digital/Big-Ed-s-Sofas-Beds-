@@ -3,6 +3,7 @@ import LegalPageLayout from "@/components/legal/LegalPageLayout";
 export const metadata = {
   title: "Privacy Policy | Big Ed's Sofas & Beds",
   description: "Privacy policy for the Big Ed's Sofas & Beds website.",
+  alternates: { canonical: "/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {

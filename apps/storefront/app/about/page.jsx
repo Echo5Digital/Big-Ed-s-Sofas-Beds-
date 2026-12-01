@@ -7,6 +7,7 @@ import { siteConfig } from "@/lib/mock-data/site-config";
 export const metadata = {
   title: "About Us | Big Ed's Sofas & Beds",
   description: "Learn about Big Ed's Sofas & Beds, our showroom in Houston, TX, and what we stand for.",
+  alternates: { canonical: "/about" },
 };
 
 const values = [

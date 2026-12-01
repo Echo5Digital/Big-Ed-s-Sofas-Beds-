@@ -7,6 +7,7 @@ export const metadata = {
   title: "Grand Opening Sale | Big Ed's Sofas & Beds",
   description:
     "Big Ed's Sofas & Beds Grand Opening Sale — big savings on beds, bedroom sets, sofas, sectionals and recliners for a limited time. Big Comfort. Bigger Savings.",
+  alternates: { canonical: "/grand-opening-sale" },
 };
 
 // The product lists are chosen live from the catalog and cached for a few

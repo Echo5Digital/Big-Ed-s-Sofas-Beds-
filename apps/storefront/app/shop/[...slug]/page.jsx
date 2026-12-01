@@ -30,6 +30,7 @@ import { currentDaySeed } from "@/lib/currentDaySeed";
 import { topLevelCategorySlugFor, expandSlugWithChildren, effectiveSubcategorySlugFor } from "@/lib/categoryTree";
 import { roomAwarePairingsFor } from "@/lib/categoryPairings";
 import { ApiClientError } from "@/lib/api/client";
+import { getSiteUrl } from "@/lib/siteUrl";
 
 // Matches the trust-badge strip pattern on the reference sites (free
 // delivery / easy returns / warranty) — informational only, not a new
@@ -142,16 +143,78 @@ async function resolveShopRoute(segments) {
 export async function generateMetadata({ params }) {
   const { slug: segments } = await params;
   const resolved = await resolveShopRoute(segments);
+  const canonicalPath = `/shop/${segments.join("/")}`;
   if (!resolved) {
     return { title: "Not Found | Big Ed's Sofas & Beds" };
   }
   if (resolved.type === "category") {
-    return { title: `${resolved.category.name} | Big Ed's Sofas & Beds` };
+    return {
+      title: `${resolved.category.name} | Big Ed's Sofas & Beds`,
+      alternates: { canonical: canonicalPath },
+    };
   }
   return {
     title: `${stripInlineMarkdown(resolved.product.name)} | Big Ed's Sofas & Beds`,
     description: resolved.product.description ? stripInlineMarkdown(resolved.product.description) : null,
+    alternates: { canonical: `/shop/${resolved.product.slug}` },
   };
+}
+
+// Product JSON-LD for the product detail branch of this route. Price is
+// emitted as the tax-exclusive variant price (priceCents), matching how
+// Product.price is defined by schema.org (the item's own price, not a
+// jurisdiction-specific tax-inclusive total) — tax is applied at checkout via
+// priceWithTax, same as the on-page Price component's base (pre-tax) value.
+function ProductJsonLd({ product, siteUrl }) {
+  const defaultVariant = product.variants.find((v) => v.isActive) ?? product.variants[0];
+  const totalAvailable = defaultVariant?.availability?.totalAvailable ?? 0;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: stripInlineMarkdown(product.name),
+    description: product.description ? stripInlineMarkdown(product.description) : undefined,
+    sku: defaultVariant?.sku,
+    image: (product.images ?? []).map((img) => (typeof img === "string" ? img : img.url)).filter(Boolean),
+    url: `${siteUrl}/shop/${product.slug}`,
+    offers: defaultVariant
+      ? {
+          "@type": "Offer",
+          url: `${siteUrl}/shop/${product.slug}`,
+          priceCurrency: "USD",
+          price: (defaultVariant.priceCents / 100).toFixed(2),
+          availability:
+            totalAvailable > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        }
+      : undefined,
+  };
+
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+    />
+  );
+}
+
+function BreadcrumbJsonLd({ items, siteUrl }) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: `${siteUrl}${item.path}`,
+    })),
+  };
+
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+    />
+  );
 }
 
 async function CategoryPage({ category, products: rawProducts, categoriesForFilter, slug }) {
@@ -483,16 +546,45 @@ export default async function ShopRoutePage({ params }) {
     notFound();
   }
 
+  const siteUrl = getSiteUrl();
+
   if (resolved.type === "category") {
+    // segments is already the correct breadcrumb path (parent then child for
+    // a nested sub-category URL — see resolveShopRoute) without needing an
+    // extra categories fetch just to look up a parent's display name.
+    const breadcrumbItems = [
+      { name: "Shop", path: "/shop" },
+      ...segments.map((seg, i) => ({
+        name: i === segments.length - 1 ? resolved.category.name : seg,
+        path: `/shop/${segments.slice(0, i + 1).join("/")}`,
+      })),
+    ];
     return (
-      <CategoryPage
-        category={resolved.category}
-        products={resolved.products}
-        categoriesForFilter={resolved.categoriesForFilter}
-        slug={resolved.slug}
-      />
+      <>
+        <BreadcrumbJsonLd items={breadcrumbItems} siteUrl={siteUrl} />
+        <CategoryPage
+          category={resolved.category}
+          products={resolved.products}
+          categoriesForFilter={resolved.categoriesForFilter}
+          slug={resolved.slug}
+        />
+      </>
     );
   }
 
-  return <ProductDetailPage product={resolved.product} />;
+  const productBreadcrumbItems = [
+    { name: "Shop", path: "/shop" },
+    ...(resolved.product.category
+      ? [{ name: resolved.product.category.name, path: `/shop/${resolved.product.category.slug}` }]
+      : []),
+    { name: stripInlineMarkdown(resolved.product.name), path: `/shop/${resolved.product.slug}` },
+  ];
+
+  return (
+    <>
+      <ProductJsonLd product={resolved.product} siteUrl={siteUrl} />
+      <BreadcrumbJsonLd items={productBreadcrumbItems} siteUrl={siteUrl} />
+      <ProductDetailPage product={resolved.product} />
+    </>
+  );
 }

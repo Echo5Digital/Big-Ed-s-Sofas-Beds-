@@ -193,6 +193,88 @@ describe("users.routes — password reset", () => {
   });
 });
 
+describe("users.routes — hard delete", () => {
+  // Exercises exactly what DELETE /:id does: block the delete when the user
+  // has sales attributed to them (OrderSalesAttribution.userId is
+  // onDelete: Restrict in the schema), otherwise hard-delete and leave
+  // SetNull-related rows (AuditLog here) with their user link cleared rather
+  // than removed.
+  it("blocks deleting a user who has a sales attribution, leaving the row intact", async () => {
+    const cashierRole = await prisma.role.findUniqueOrThrow({ where: { name: "CASHIER" } });
+    const passwordHash = await bcrypt.hash("TestPassword123!", 10);
+    const user = await prisma.user.create({
+      data: {
+        email: `users-delete-blocked-test-${Date.now()}@example.com`,
+        passwordHash,
+        firstName: "DeleteBlocked",
+        lastName: "RouteTest",
+        roles: { create: { roleId: cashierRole.id } },
+      },
+    });
+
+    const order = await prisma.order.create({
+      data: {
+        orderNumber: `TEST-${Date.now()}`,
+        channel: "POS",
+        status: "CLOSED",
+        subtotalCents: 1000,
+        discountCents: 0,
+        taxCents: 0,
+        totalCents: 1000,
+      },
+    });
+    await prisma.orderSalesAttribution.create({
+      data: { orderId: order.id, userId: user.id, role: "SALESMAN", splitPercent: 100 },
+    });
+
+    const attributionCount = await prisma.orderSalesAttribution.count({ where: { userId: user.id } });
+    expect(attributionCount).toBeGreaterThan(0); // same gate DELETE /:id checks before deleting
+
+    await expect(prisma.user.delete({ where: { id: user.id } })).rejects.toThrow();
+
+    const stillExists = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(stillExists).not.toBeNull();
+
+    // Cleanup in FK order: attribution and order first, then the user.
+    await prisma.orderSalesAttribution.deleteMany({ where: { userId: user.id } });
+    await prisma.order.delete({ where: { id: order.id } });
+    await prisma.userRole.deleteMany({ where: { userId: user.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+  });
+
+  it("hard-deletes a user with no sales attribution, clearing (not removing) their audit log entries", async () => {
+    const cashierRole = await prisma.role.findUniqueOrThrow({ where: { name: "CASHIER" } });
+    const passwordHash = await bcrypt.hash("TestPassword123!", 10);
+    const user = await prisma.user.create({
+      data: {
+        email: `users-delete-allowed-test-${Date.now()}@example.com`,
+        passwordHash,
+        firstName: "DeleteAllowed",
+        lastName: "RouteTest",
+        roles: { create: { roleId: cashierRole.id } },
+      },
+    });
+
+    const auditLog = await prisma.auditLog.create({
+      data: { userId: user.id, action: "user.create", entityType: "User", entityId: user.id },
+    });
+
+    const attributionCount = await prisma.orderSalesAttribution.count({ where: { userId: user.id } });
+    expect(attributionCount).toBe(0);
+
+    await prisma.userRole.deleteMany({ where: { userId: user.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+
+    const deletedUser = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(deletedUser).toBeNull();
+
+    const reloadedLog = await prisma.auditLog.findUniqueOrThrow({ where: { id: auditLog.id } });
+    expect(reloadedLog.userId).toBeNull(); // SetNull, not cascaded away
+
+    await prisma.auditLog.delete({ where: { id: auditLog.id } });
+  });
+});
+
 describe("users.routes — last-admin lockout guard", () => {
   it("counting other admins excludes the current user correctly", async () => {
     const adminRole = await prisma.role.findUniqueOrThrow({ where: { name: "ADMIN" } });

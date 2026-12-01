@@ -194,6 +194,48 @@ router.patch(
   })
 );
 
+// Permanently removes a staff user (a hard delete, by design — the row is
+// gone, not flagged). Every other relation on User (auditLogs, stock
+// movements, payments, purchase orders, register sessions, returns, discount
+// approvals) is onDelete: SetNull in the schema, so historical records survive
+// with their "performed by" field cleared. OrderSalesAttribution.userId is the
+// one exception — onDelete: Restrict — because it drives commission/payroll
+// figures, so a user who's been credited on any sale can't be hard-deleted at
+// all; deactivate them instead (PATCH /:id { isActive: false }) to preserve
+// that history while removing their access.
+router.delete(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    const target = await prisma.user.findUnique({ where: { id: req.params.id }, include: ROLE_INCLUDE });
+    if (!target || isHiddenFromCaller(target, req)) throw new NotFoundError("User not found");
+
+    if (req.params.id === req.user.id) {
+      throw new ConflictError("You can't delete your own account");
+    }
+
+    const attributionCount = await prisma.orderSalesAttribution.count({ where: { userId: target.id } });
+    if (attributionCount > 0) {
+      throw new ConflictError(
+        "This user has sales credited to them and can't be deleted — deactivate the account instead to preserve that history."
+      );
+    }
+
+    await prisma.user.delete({ where: { id: target.id } });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: req.user.id,
+        action: "user.delete",
+        entityType: "User",
+        entityId: target.id,
+        metadata: { email: target.email },
+      },
+    });
+
+    res.json({ success: true });
+  })
+);
+
 router.patch(
   "/:id/roles",
   validateBody(userRolesUpdateSchema),
