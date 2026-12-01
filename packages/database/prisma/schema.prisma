@@ -176,6 +176,21 @@ enum AdvertisementRecipientStatus {
   FAILED
 }
 
+// A storefront footer "Join Our Email List" signup — deliberately separate
+// from Customer: this person has only asked for marketing email, not created
+// an account or placed an order, so it must never be conflated with (or show
+// up in) Customer records. Exists solely to widen the Advertisement page's
+// recipient pool (see advertisements.routes.js's GET /recipients, which
+// unions this table with Customer and tags each row by source).
+model NewsletterSubscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
 // ---------------------------------------------------------------------------
 // Products / Catalog
 // ---------------------------------------------------------------------------

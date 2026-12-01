@@ -2,7 +2,7 @@ const express = require("express");
 const multer = require("multer");
 const { setTimeout: delay } = require("timers/promises");
 const { prisma } = require("@big-eds/database");
-const { advertisementSendSchema } = require("@big-eds/validation");
+const { advertisementSendSchema, newsletterSignupSchema } = require("@big-eds/validation");
 const { asyncHandler } = require("../middleware/asyncHandler");
 const { validateBody } = require("../middleware/validate");
 const { requireAuth, requirePermission } = require("../middleware/auth");
@@ -12,6 +12,25 @@ const { escapeLikeWildcards } = require("../lib/searchText");
 const { sendAdvertisement } = require("../lib/mailer");
 
 const router = express.Router();
+
+// Public — the storefront footer's "Join Our Email List" modal submits here
+// with no session, same convention as messages.routes.js's /contact POST.
+// Must be registered before router.use(requireAuth) below. Upserts by email
+// so re-submitting (e.g. a name correction) updates the existing row instead
+// of erroring or creating a duplicate — NewsletterSubscriber.email is unique.
+router.post(
+  "/subscribers",
+  validateBody(newsletterSignupSchema),
+  asyncHandler(async (req, res) => {
+    const { name, email } = req.body;
+    await prisma.newsletterSubscriber.upsert({
+      where: { email },
+      update: { name },
+      create: { email, name },
+    });
+    res.status(201).json({ success: true });
+  })
+);
 
 router.use(requireAuth);
 router.use(requirePermission("advertisements:send"));
@@ -46,7 +65,10 @@ function uploadBufferToCloudinary(buffer) {
 // one email. Collapsing here is what keeps a single advertisement send from
 // emailing that person twice. Keeps whichever row has a usable name over one
 // that doesn't, so the greeting isn't blank just because the first row found
-// happened to be an unnamed guest checkout.
+// happened to be an unnamed guest checkout. `source` tags each row CUSTOMER so
+// the admin UI can show, at a glance, that this person has a real account/
+// order history — distinct from a NewsletterSubscriber row (see below), who
+// has only ever asked for marketing email.
 function dedupeByEmail(customers) {
   const byEmail = new Map();
   for (const customer of customers) {
@@ -55,28 +77,47 @@ function dedupeByEmail(customers) {
     const name = `${customer.firstName ?? ""} ${customer.lastName ?? ""}`.trim();
     const existing = byEmail.get(key);
     if (!existing || (!existing.name && name)) {
-      byEmail.set(key, { email: customer.email, name: name || null });
+      byEmail.set(key, { email: customer.email, name: name || null, source: "CUSTOMER" });
     }
   }
-  return Array.from(byEmail.values());
+  return byEmail;
+}
+
+// Merges NewsletterSubscriber rows into an existing Customer-keyed map,
+// tagged source: NEWSLETTER — but only when that email isn't already a
+// Customer. A Customer row always wins: someone who's also subscribed to the
+// newsletter is still fundamentally a customer, and the UI only has room for
+// one source badge per recipient.
+function mergeSubscribers(byEmail, subscribers) {
+  for (const subscriber of subscribers) {
+    const key = subscriber.email.toLowerCase();
+    if (byEmail.has(key)) continue;
+    byEmail.set(key, { email: subscriber.email, name: subscriber.name ?? null, source: "NEWSLETTER" });
+  }
+  return byEmail;
 }
 
 router.get(
   "/recipients",
   asyncHandler(async (req, res) => {
     const { q } = req.query;
-    const where = { email: { not: null } };
-    if (typeof q === "string" && q.trim()) {
-      const contains = { contains: escapeLikeWildcards(q.trim()), mode: "insensitive" };
-      where.OR = [{ email: contains }, { firstName: contains }, { lastName: contains }];
+    const term = typeof q === "string" ? q.trim() : "";
+
+    const customerWhere = { email: { not: null } };
+    const subscriberWhere = {};
+    if (term) {
+      const contains = { contains: escapeLikeWildcards(term), mode: "insensitive" };
+      customerWhere.OR = [{ email: contains }, { firstName: contains }, { lastName: contains }];
+      subscriberWhere.OR = [{ email: contains }, { name: contains }];
     }
 
-    const customers = await prisma.customer.findMany({
-      where,
-      select: { email: true, firstName: true, lastName: true },
-    });
+    const [customers, subscribers] = await Promise.all([
+      prisma.customer.findMany({ where: customerWhere, select: { email: true, firstName: true, lastName: true } }),
+      prisma.newsletterSubscriber.findMany({ where: subscriberWhere, select: { email: true, name: true } }),
+    ]);
 
-    res.json({ recipients: dedupeByEmail(customers) });
+    const byEmail = mergeSubscribers(dedupeByEmail(customers), subscribers);
+    res.json({ recipients: Array.from(byEmail.values()) });
   })
 );
 
@@ -152,14 +193,22 @@ router.post(
   asyncHandler(async (req, res) => {
     const { subject, bodyText, imageUrl, imagePublicId, recipientEmails } = req.body;
 
-    // Resolve a display name per recipient email from the same deduped
-    // customer set /recipients uses, so the email greeting isn't blank just
-    // because the admin only had the email address to select from.
-    const customers = await prisma.customer.findMany({
-      where: { email: { in: recipientEmails, mode: "insensitive" } },
-      select: { email: true, firstName: true, lastName: true },
-    });
-    const nameByEmail = new Map(dedupeByEmail(customers).map((r) => [r.email.toLowerCase(), r.name]));
+    // Resolve a display name per recipient email from the same merged
+    // Customer + NewsletterSubscriber set /recipients uses, so the email
+    // greeting isn't blank just because the admin only had the email address
+    // to select from.
+    const [customers, subscribers] = await Promise.all([
+      prisma.customer.findMany({
+        where: { email: { in: recipientEmails, mode: "insensitive" } },
+        select: { email: true, firstName: true, lastName: true },
+      }),
+      prisma.newsletterSubscriber.findMany({
+        where: { email: { in: recipientEmails, mode: "insensitive" } },
+        select: { email: true, name: true },
+      }),
+    ]);
+    const byEmail = mergeSubscribers(dedupeByEmail(customers), subscribers);
+    const nameByEmail = new Map(Array.from(byEmail.values()).map((r) => [r.email.toLowerCase(), r.name]));
 
     const advertisement = await prisma.$transaction(async (tx) => {
       const created = await tx.advertisement.create({

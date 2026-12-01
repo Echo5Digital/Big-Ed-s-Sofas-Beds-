@@ -1,9 +1,10 @@
 import Link from "next/link";
 import Image from "next/image";
-import { MapPin, Phone, Clock, Facebook, Instagram, Youtube, Mail, Tag, ArrowRight } from "lucide-react";
+import { MapPin, Phone, Clock, Facebook, Instagram, Youtube, Tag, ArrowRight } from "lucide-react";
 import { siteConfig } from "@/lib/mock-data/site-config";
 import { buildFooterCategoryLinks } from "@/lib/categoryTree";
 import Container from "@/components/ui/Container";
+import NewsletterButton from "@/components/layout/NewsletterButton";
 
 const COPYRIGHT_YEAR = 2026;
 
@@ -162,13 +163,7 @@ export default function SiteFooter({ categories }) {
           </div>
           {/* Phones: the email-list CTA is a solid gold button so it reads as the
               footer's one call to action; sm+ keeps the quiet translucent pill. */}
-          <a
-            href="#newsletter"
-            className="flex items-center justify-center gap-2 rounded-xl bg-brand-gold px-4 py-3.5 text-sm font-bold text-brand-charcoal hover:bg-brand-gold-dark sm:justify-start sm:rounded-lg sm:bg-white/10 sm:px-3 sm:py-2.5 sm:text-xs sm:font-semibold sm:text-white sm:hover:bg-white/15"
-          >
-            <Mail className="size-4 shrink-0 text-brand-charcoal sm:text-brand-gold" aria-hidden="true" />
-            <span className="text-balance sm:text-wrap">Join Our Email List for Exclusive Deals</span>
-          </a>
+          <NewsletterButton />
         </div>
       </Container>
 

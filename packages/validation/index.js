@@ -689,6 +689,15 @@ const posReturnCreateSchema = z.object({
   balancePayments: z.array(posPaymentEntrySchema).optional(),
 });
 
+// Storefront footer "Join Our Email List" modal — public, unauthenticated
+// submission. Deliberately its own schema, not customerRegisterSchema: a
+// newsletter signup has no password and must never create/touch a Customer
+// row (see NewsletterSubscriber in schema.prisma).
+const newsletterSignupSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(120),
+  email: z.string().trim().email().max(200),
+});
+
 // ---------------------------------------------------------------------------
 // Advertisements (admin → customer email blasts)
 // ---------------------------------------------------------------------------
@@ -761,4 +770,5 @@ module.exports = {
   posCustomerCreateSchema,
   posReturnCreateSchema,
   advertisementSendSchema,
+  newsletterSignupSchema,
 };

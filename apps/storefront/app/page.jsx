@@ -23,7 +23,7 @@ import DoorbusterDeals from "@/components/home/DoorbusterDeals";
 import BenefitsSection from "@/components/home/BenefitsSection";
 import ShowroomSection from "@/components/home/ShowroomSection";
 import TestimonialsSection from "@/components/home/TestimonialsSection";
-import { getProducts, getProductBySlug } from "@/lib/api/catalog";
+import { getProducts, getProductsBySlugs } from "@/lib/api/catalog";
 import { pickDailyDiverse, shuffleProducts } from "@/lib/dailyRotation";
 import { currentDaySeed } from "@/lib/currentDaySeed";
 import { getDoorbusterDeals } from "@/lib/doorbusterDeals";
@@ -51,52 +51,23 @@ async function getHomepageData() {
   ]);
 }
 
-// Fetches getProductBySlug for every slug in `slugs`, but only
-// `concurrency`-at-a-time — 60+ simultaneous requests (this list's size)
-// would otherwise burst well past the API's DB connection pool limit (see
-// packages/database's Prisma client config), unlike doorbusterDeals.js's
-// same fetch-by-slug pattern, which only ever fires 7 at once.
-async function fetchProductsBySlug(slugs, concurrency = 8) {
-  const results = new Array(slugs.length).fill(null);
-  let failures = 0;
-  let firstError = null;
-
-  let cursor = 0;
-  async function worker() {
-    while (cursor < slugs.length) {
-      const index = cursor++;
-      try {
-        results[index] = await getProductBySlug(slugs[index]);
-      } catch (error) {
-        if (error?.status !== 404) {
-          failures += 1;
-          firstError ??= error;
-        }
-      }
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(concurrency, slugs.length) }, worker));
-
-  if (failures === slugs.length) throw firstError;
-  return results;
-}
-
 // Featured Furniture / Trending Now draw from this recently price-updated
 // set (see recentPriceUpdateSlugs.js) rather than the generic PRODUCT_POOL_SIZE
-// sample above — fetched directly by slug (same pattern as
-// getDoorbusterDeals in lib/doorbusterDeals.js) since most of these 60+
-// products wouldn't reliably land inside an arbitrary 100-item page out of
-// the full ~735-product catalog. A missing/renamed slug (404) is silently
-// dropped rather than failing the whole homepage; any other error still
-// throws so the section fails the same way the rest of the homepage does
-// when the API is unreachable.
+// sample above, since most of these 60+ products wouldn't reliably land
+// inside an arbitrary 100-item page out of the full ~735-product catalog.
+// Resolved with one GET /products?slugs=... request (see
+// getProductsBySlugs) rather than one GET /products/:slug call per slug —
+// that per-slug loop used to take ~28s even at concurrency 8, which routinely
+// exceeded the 50s "use cache" prerender-fill timeout and crashed the
+// homepage build. A missing/renamed slug is just absent from the result
+// (same "don't break the page over one bad slug" convention as
+// doorbusterDeals.js) rather than erroring.
 async function getRecentPriceUpdatePool() {
   "use cache";
   cacheLife("minutes");
 
-  const products = await fetchProductsBySlug(RECENT_PRICE_UPDATE_SLUGS);
-  return products.filter((p) => p && p.status === "ACTIVE");
+  const products = await getProductsBySlugs(RECENT_PRICE_UPDATE_SLUGS);
+  return products.filter((p) => p.status === "ACTIVE");
 }
 
 export default async function HomePage() {

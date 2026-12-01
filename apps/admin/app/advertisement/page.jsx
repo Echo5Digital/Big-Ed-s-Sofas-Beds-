@@ -170,6 +170,19 @@ const RECIPIENT_STATUS_TONE = {
   FAILED: "danger",
 };
 
+// CUSTOMER rows have a real account/order history (see Customer in
+// schema.prisma); NEWSLETTER rows are footer "Join Our Email List" signups
+// with no account at all (NewsletterSubscriber) — this badge is the only
+// thing distinguishing the two in the recipient picker below.
+const SOURCE_TONE = {
+  CUSTOMER: "info",
+  NEWSLETTER: "gold",
+};
+const SOURCE_LABEL = {
+  CUSTOMER: "Customer",
+  NEWSLETTER: "Newsletter",
+};
+
 function formatDateTime(value) {
   return new Date(value).toLocaleString(undefined, {
     year: "numeric",
@@ -207,7 +220,7 @@ function ComposeAndRecipients({ onSent }) {
     api
       .get(`/advertisements/recipients${params.toString() ? `?${params}` : ""}`)
       .then((data) => setRecipients(data.recipients))
-      .catch((err) => setRecipientsError(err instanceof ApiClientError ? err.message : "Failed to load customers."));
+      .catch((err) => setRecipientsError(err instanceof ApiClientError ? err.message : "Failed to load recipients."));
   }, []);
 
   useEffect(() => {
@@ -338,6 +351,11 @@ function ComposeAndRecipients({ onSent }) {
     },
     { key: "name", header: "Name", render: (r) => r.name || <span className="text-brand-charcoal/40">—</span> },
     { key: "email", header: "Email" },
+    {
+      key: "source",
+      header: "Source",
+      render: (r) => <Badge tone={SOURCE_TONE[r.source] ?? "default"}>{SOURCE_LABEL[r.source] ?? r.source}</Badge>,
+    },
   ];
 
   return (
@@ -417,7 +435,8 @@ function ComposeAndRecipients({ onSent }) {
             <h2 className="text-base font-semibold text-brand-charcoal">Recipients</h2>
             <p className="mt-1 text-sm text-brand-charcoal/60">
               {selected.size} of {recipients?.length ?? 0} selected — each customer is listed once even if they have
-              both an online and in-store record.
+              both an online and in-store record. Newsletter signups (footer email list, no account) are tagged
+              separately.
             </p>
           </div>
           <div className="relative w-full sm:w-64">
@@ -438,7 +457,7 @@ function ComposeAndRecipients({ onSent }) {
         <DataTable
           columns={columns}
           rows={recipients}
-          emptyMessage={debouncedSearch ? "No customers match your search." : "No customers yet."}
+          emptyMessage={debouncedSearch ? "No recipients match your search." : "No recipients yet."}
           stickyScrollbar
         />
       </Card>

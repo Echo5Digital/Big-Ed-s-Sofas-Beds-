@@ -441,12 +441,31 @@ router.get(
 router.get(
   "/products",
   asyncHandler(async (req, res) => {
-    const { category, status, q, page = "1", pageSize = "24", sort, deals, fields } = req.query;
+    const { category, status, q, page = "1", pageSize = "24", sort, deals, fields, slugs } = req.query;
     const minimal = fields === "minimal";
+
+    // Comma-separated exact-slug lookup — e.g. the storefront homepage's
+    // "recently price-updated" pool (app/page.jsx), which used to fetch each
+    // of its ~65 slugs with its own GET /products/:slug request. That many
+    // round trips inside a single "use cache" function routinely blew past
+    // Next's cache-fill timeout; one IN-filtered query here replaces all of
+    // them. Capped at 100 (MAX_SLUGS) for the same reason pageSize is capped
+    // below — an unbounded list could otherwise build an arbitrarily large
+    // Prisma `in` clause from a single request.
+    const MAX_SLUGS = 100;
+    const slugList =
+      typeof slugs === "string"
+        ? slugs
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, MAX_SLUGS)
+        : null;
 
     const where = {
       ...(status ? { status } : { status: "ACTIVE" }),
       AND: [
+        ...(slugList ? [{ slug: { in: slugList } }] : []),
         // Filtering server-side (rather than fetching a page of products and
         // checking isDeal client-side, as the storefront's /deals page used
         // to) matters because pageSize is capped at 100 — with more products
@@ -477,8 +496,10 @@ router.get(
       ],
     };
 
-    const take = Math.min(100, Number(pageSize) || 24);
-    const skip = (Math.max(1, Number(page) || 1) - 1) * take;
+    // A slug-list lookup wants every match returned, not one paginated page —
+    // the caller already named the exact products it wants by slug.
+    const take = slugList ? slugList.length : Math.min(100, Number(pageSize) || 24);
+    const skip = slugList ? 0 : (Math.max(1, Number(page) || 1) - 1) * take;
     // Defaults to newest-first (unchanged behavior for existing callers, e.g.
     // the homepage's curated "Featured Furniture" row). Pass ?sort=oldest for
     // first-added-first ordering — used by the storefront's full listing

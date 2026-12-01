@@ -5,7 +5,7 @@ export async function getCategories({ next } = {}) {
   return data.categories;
 }
 
-export async function getProducts({ category, q, page, pageSize, sort, deals, next } = {}) {
+export async function getProducts({ category, q, page, pageSize, sort, deals, slugs, next } = {}) {
   const params = new URLSearchParams();
   if (category) params.set("category", category);
   if (q) params.set("q", q);
@@ -13,9 +13,22 @@ export async function getProducts({ category, q, page, pageSize, sort, deals, ne
   if (pageSize) params.set("pageSize", String(pageSize));
   if (sort) params.set("sort", sort);
   if (deals) params.set("deals", "true");
+  if (slugs?.length) params.set("slugs", slugs.join(","));
   const query = params.toString();
   const data = await api.get(`/catalog/products${query ? `?${query}` : ""}`, { next });
   return data;
+}
+
+// Fetches many products by exact slug in one request — e.g. the homepage's
+// "recently price-updated" pool (app/page.jsx) — instead of one
+// GET /products/:slug call per slug. A missing/renamed slug is simply absent
+// from the result (same "don't break the page over one bad slug" convention
+// as doorbusterDeals.js), so callers that need to know what came back should
+// compare the result against the slugs they asked for, not assume a 1:1 match.
+export async function getProductsBySlugs(slugs) {
+  if (!slugs?.length) return [];
+  const { products } = await getProducts({ slugs, pageSize: slugs.length });
+  return products;
 }
 
 // Fetches every product in the category, not just one page of it. Needed so
