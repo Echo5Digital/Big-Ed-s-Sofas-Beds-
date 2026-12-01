@@ -5,8 +5,9 @@ import Button from "@/components/ui/Button";
 import { siteConfig } from "@/lib/mock-data/site-config";
 
 export const metadata = {
-  title: "About Us | Big Ed's Sofas & Beds",
-  description: "Learn about Big Ed's Sofas & Beds, our showroom in Houston, TX, and what we stand for.",
+  title: "About Big Ed's Sofas & Beds | Houston Furniture Store.",
+  description:
+    "Learn about Big Ed's Sofas & Beds in Houston, TX. Discover our commitment to comfortable, affordable furniture and visit our showroom.",
   alternates: { canonical: "/about" },
 };
 
@@ -55,9 +56,10 @@ export default function AboutPage() {
         </div>
 
         <Container className="relative flex h-full min-h-80 flex-col items-start justify-center gap-2 py-8 text-left sm:gap-3 sm:py-10">
-          <h1 className="max-w-52 font-display text-2xl leading-tight font-bold text-brand-gold drop-shadow-md sm:max-w-xl sm:text-4xl lg:text-5xl">
+          <h1 className="sr-only">About Big Ed&rsquo;s Sofas &amp; Beds</h1>
+          <h2 className="max-w-52 font-display text-2xl leading-tight font-bold text-brand-gold drop-shadow-md sm:max-w-xl sm:text-4xl lg:text-5xl">
             Big Comfort. Bigger Savings.
-          </h1>
+          </h2>
           <p className="max-w-60 text-xs leading-snug text-white/90 drop-shadow-md sm:max-w-xl sm:text-base lg:text-lg">
             Big Ed&rsquo;s Sofas &amp; Beds is a local furniture showroom built around one idea:
             everyone deserves a comfortable home without an uncomfortable price tag.
