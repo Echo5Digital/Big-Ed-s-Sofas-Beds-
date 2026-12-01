@@ -441,8 +441,14 @@ router.get(
 router.get(
   "/products",
   asyncHandler(async (req, res) => {
-    const { category, status, q, page = "1", pageSize = "24", sort, deals, fields, slugs } = req.query;
+    const { category, status, page = "1", pageSize = "24", sort, deals, fields, slugs } = req.query;
     const minimal = fields === "minimal";
+    // Trimmed before the truthiness check below — an all-whitespace q (e.g.
+    // a stray space from a trailing keystroke) would otherwise search for a
+    // literal whitespace substring in name/description/sku instead of being
+    // treated as "no search term", silently returning an arbitrary subset of
+    // the catalog rather than everything.
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : undefined;
 
     // Comma-separated exact-slug lookup — e.g. the storefront homepage's
     // "recently price-updated" pool (app/page.jsx), which used to fetch each
