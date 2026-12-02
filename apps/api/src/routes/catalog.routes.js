@@ -1,11 +1,20 @@
 const express = require("express");
 const multer = require("multer");
 const { prisma } = require("@big-eds/database");
-const { productCreateSchema, productUpdateSchema, categoryCreateSchema, reviewCreateSchema } = require("@big-eds/validation");
+const {
+  productCreateSchema,
+  productUpdateSchema,
+  categoryCreateSchema,
+  reviewCreateSchema,
+  bulkImportRowSchema,
+  bulkImportCommitRowSchema,
+  bulkImportRequestShapeSchema,
+  bulkAttachMediaSchema,
+} = require("@big-eds/validation");
 const { asyncHandler } = require("../middleware/asyncHandler");
 const { validateBody } = require("../middleware/validate");
 const { requireAuth, requirePermission } = require("../middleware/auth");
-const { NotFoundError, ValidationError, ConflictError } = require("../lib/errors");
+const { ApiError, NotFoundError, ValidationError, ConflictError } = require("../lib/errors");
 const cloudinary = require("../lib/cloudinary");
 const inventoryService = require("../services/inventory.service");
 const { escapeLikeWildcards } = require("../lib/searchText");
@@ -1042,6 +1051,26 @@ router.get(
   })
 );
 
+// Lightweight catalog-wide lookup for the Bulk Images step's filename
+// matcher — id/name/sku only, no images/stock/pricing, since the matching
+// happens entirely client-side against filenames and would otherwise pull
+// every product's full PRODUCT_INCLUDE_STAFF payload just to read a SKU.
+// Registered BEFORE GET /admin/products/:id below — Express matches routes
+// in registration order, and "/admin/products/:id" would otherwise swallow
+// this literal path with :id = "media-lookup".
+router.get(
+  "/admin/products/media-lookup",
+  requireAuth,
+  requirePermission("catalog:write"),
+  asyncHandler(async (req, res) => {
+    const products = await prisma.product.findMany({
+      select: { id: true, name: true, variants: { select: { id: true, sku: true } } },
+      orderBy: { name: "asc" },
+    });
+    res.json({ products });
+  })
+);
+
 // Purely additive: the Edit Product page (apps/admin/app/products/[id]/page.jsx)
 // used to find "its" product by filtering the full GET /admin/products list
 // client-side, because this endpoint didn't exist (see that file's prior
@@ -1068,6 +1097,475 @@ router.get(
         pendingReviewCount: product._count.reviews,
       },
     });
+  })
+);
+
+// --- Bulk import (admin Products "Bulk Import" wizard) ---------------------
+
+// Splits the export's "Category" / "All Categories" style semicolon-joined
+// text back into individual trimmed names, matching how
+// apps/admin/app/products/page.jsx's buildProductCsv joins them on export —
+// a round-tripped export is expected to map back onto the same categories it
+// came from.
+function splitNames(value) {
+  return (value ?? "")
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function splitUrls(value) {
+  return (value ?? "")
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+// Resolves plain-text category names (as typed in a spreadsheet) against the
+// real Category table, case-insensitively. Returns the matched ids in the
+// same order as `names`, plus the subset of input names that matched nothing
+// — a bulk-import row is never allowed to silently create a new category
+// just because of a typo (see the preview route below, which surfaces
+// `categoryUnmapped` instead so staff pick the right one or leave it blank).
+// Matches case-insensitively AND tolerant of leading/trailing whitespace on
+// either side — some existing Category/Supplier rows carry a stray trailing
+// space (e.g. "Happy Homes " from a past manual entry), and Postgres's
+// ILIKE/equals-insensitive compares whitespace literally, so a `WHERE name
+// ILIKE 'happy homes'` query against that row simply never matches. Fetching
+// every row here (both tables are small — dozens, not thousands) and
+// trimming both sides in JS is what actually makes a round-tripped export
+// (whose values came from these same untrimmed rows) map back correctly.
+function trimmedLower(value) {
+  return value.trim().toLowerCase();
+}
+
+async function resolveCategoryNames(names) {
+  if (names.length === 0) return { ids: [], unmatched: [] };
+  const allCategories = await prisma.category.findMany({ select: { id: true, name: true } });
+  const byTrimmedLowerName = new Map(allCategories.map((c) => [trimmedLower(c.name), c.id]));
+  const ids = [];
+  const unmatched = [];
+  for (const name of names) {
+    const id = byTrimmedLowerName.get(trimmedLower(name));
+    if (id) ids.push(id);
+    else unmatched.push(name);
+  }
+  return { ids: [...new Set(ids)], unmatched };
+}
+
+async function resolveSupplierName(name) {
+  if (!name) return { id: null, unmatched: false };
+  const allSuppliers = await prisma.supplier.findMany({ select: { id: true, name: true } });
+  const match = allSuppliers.find((s) => trimmedLower(s.name) === trimmedLower(name));
+  return match ? { id: match.id, unmatched: false } : { id: null, unmatched: true };
+}
+
+// Shared by preview and commit: turns one validated CSV row into the same
+// shape productCreateSchema/productUpdateSchema already expect, given this
+// row's already-resolved categoryId/supplierId. Does not touch the database.
+function buildProductDataFromRow(row, { categoryId, secondaryCategoryIds }) {
+  const productData = {
+    name: row.name,
+    description: row.description || null,
+    categoryId: categoryId ?? null,
+    brand: row.brand || null,
+    itemName: row.itemName || null,
+    color: row.color || null,
+    material: row.material || null,
+    dimensions: row.dimensions || null,
+    status: row.status,
+    isWarrantied: Boolean(row.isWarrantied),
+    warrantyNote: row.isWarrantied ? row.warrantyNote || null : null,
+  };
+  const variantData = {
+    name: row.name,
+    sku: row.sku,
+    priceCents: Math.round(row.salePriceUsd * 100),
+    compareAtCents: row.compareAtPriceUsd != null ? Math.round(row.compareAtPriceUsd * 100) : null,
+    costCents: row.purchasePriceUsd != null ? Math.round(row.purchasePriceUsd * 100) : null,
+    taxRatePercent: row.taxRatePercent,
+  };
+  const images = splitUrls(row.imageUrls).map((url) => ({ url, publicId: null, altText: null }));
+  const videos = splitUrls(row.videoUrls).map((url) => ({ url, publicId: null }));
+  return { productData, variantData, secondaryCategoryIds, images, videos };
+}
+
+// Pure dry-run: resolves each row's category/supplier names and tells the
+// admin UI which rows will CREATE a new product, which will UPDATE an
+// existing one (matched by SKU — the same identity rule PATCH /products/:id
+// already uses for its own variants), and which need staff attention before
+// commit will accept them. Nothing is written to the database here.
+router.post(
+  "/admin/products/bulk-import/preview",
+  requireAuth,
+  requirePermission("catalog:write"),
+  validateBody(bulkImportRequestShapeSchema),
+  asyncHandler(async (req, res) => {
+    const { rows } = req.body;
+
+    // Rows that fail their own schema (e.g. missing SKU/Sale Price) can't be
+    // SKU-matched or category/supplier-resolved at all — collected up front
+    // so the loop below only ever runs on structurally valid rows, and an
+    // invalid row still gets a rowIndex/sku-shaped result the UI can render
+    // in the same table as everything else.
+    const parsedRows = rows.map((row) => bulkImportRowSchema.safeParse(row));
+
+    const validRows = parsedRows.filter((p) => p.success).map((p) => p.data);
+    const skus = validRows.map((r) => r.sku);
+    const existingVariants = skus.length
+      ? await prisma.variant.findMany({
+          where: { sku: { in: skus } },
+          select: { sku: true, productId: true, product: { select: { name: true } } },
+        })
+      : [];
+    const variantBySku = new Map(existingVariants.map((v) => [v.sku.toLowerCase(), v]));
+
+    // Duplicate SKUs within the file itself would otherwise both "match" the
+    // same existing row independently and race each other on commit — flagged
+    // per-row as an error rather than silently letting the last one win.
+    const skuCounts = new Map();
+    for (const row of validRows) skuCounts.set(row.sku.toLowerCase(), (skuCounts.get(row.sku.toLowerCase()) ?? 0) + 1);
+
+    const results = await Promise.all(
+      parsedRows.map(async (parsed, i) => {
+        const rawRow = rows[i];
+        if (!parsed.success) {
+          const fieldErrors = parsed.error.flatten().fieldErrors;
+          const errors = Object.entries(fieldErrors).map(([field, messages]) => `${field}: ${messages[0]}`);
+          return {
+            rowIndex: rawRow?.rowIndex ?? i + 1,
+            sku: typeof rawRow?.sku === "string" ? rawRow.sku : "",
+            name: typeof rawRow?.name === "string" ? rawRow.name : "",
+            match: "create",
+            productId: null,
+            existingProductName: null,
+            categoryId: null,
+            secondaryCategoryIds: [],
+            categoryUnmapped: [],
+            supplierId: null,
+            supplierUnmapped: null,
+            errors,
+          };
+        }
+
+        const row = parsed.data;
+        const errors = [];
+        if ((skuCounts.get(row.sku.toLowerCase()) ?? 0) > 1) {
+          errors.push(`SKU "${row.sku}" appears more than once in this file.`);
+        }
+
+        const categoryNames = splitNames(row.categoryNames);
+        const [{ ids: categoryIds, unmatched: categoryUnmatched }, supplierResult] = await Promise.all([
+          resolveCategoryNames(categoryNames),
+          resolveSupplierName(row.supplierName),
+        ]);
+
+        const existing = variantBySku.get(row.sku.toLowerCase());
+
+        return {
+          rowIndex: row.rowIndex,
+          sku: row.sku,
+          name: row.name,
+          match: existing ? "update" : "create",
+          productId: existing?.productId ?? null,
+          existingProductName: existing?.product?.name ?? null,
+          categoryId: categoryIds[0] ?? null,
+          secondaryCategoryIds: categoryIds.slice(1),
+          categoryUnmapped: categoryUnmatched,
+          supplierId: supplierResult.id,
+          supplierUnmapped: row.supplierName && supplierResult.unmatched ? row.supplierName : null,
+          errors,
+        };
+      })
+    );
+
+    res.json({ results });
+  })
+);
+
+// Commits rows the admin UI has already resolved via preview above —
+// categoryId/supplierId travel pre-resolved on each row (either auto-matched
+// by preview, or fixed by staff from the "unmapped" review screen; a row left
+// genuinely blank is valid too, same as leaving Category/Supplier empty on
+// the normal product form). Each row commits in its own transaction so one
+// bad row (e.g. a since-deleted categoryId) can't roll back every other row
+// in the same file — the response reports per-row success/failure instead.
+router.post(
+  "/admin/products/bulk-import/commit",
+  requireAuth,
+  requirePermission("catalog:write"),
+  validateBody(bulkImportRequestShapeSchema),
+  asyncHandler(async (req, res) => {
+    const { rows: rawRows } = req.body;
+    const locations = await prisma.location.findMany({ where: { isActive: true }, select: { id: true, type: true } });
+    // The CSV's Showroom/Warehouse Stock columns name a TYPE, not a specific
+    // Location.id (unlike the New Product form's initialStock, which is
+    // keyed by id) — resolving that to a location only makes sense when
+    // there is exactly one active location of that type. More than one would
+    // make "write this count to Showroom Stock" ambiguous as to which
+    // physical location it means, so each stock column is only applied when
+    // its type resolves unambiguously; otherwise that column is left
+    // untouched for every row rather than guessing which location it meant.
+    const showroomLocationId = (() => {
+      const matches = locations.filter((l) => l.type === "SHOWROOM");
+      return matches.length === 1 ? matches[0].id : null;
+    })();
+    const warehouseLocationId = (() => {
+      const matches = locations.filter((l) => l.type === "WAREHOUSE");
+      return matches.length === 1 ? matches[0].id : null;
+    })();
+
+    const results = [];
+    for (const rawRow of rawRows) {
+      // Parsed per-row, same reasoning as the preview route above: one
+      // malformed row (e.g. committed straight from a hand-edited CSV that
+      // skipped preview) must report as that row's own "failed" result, not
+      // reject the whole commit and silently skip every valid row alongside it.
+      const parsed = bulkImportCommitRowSchema.safeParse(rawRow);
+      if (!parsed.success) {
+        const fieldErrors = parsed.error.flatten().fieldErrors;
+        const message = Object.entries(fieldErrors).map(([field, messages]) => `${field}: ${messages[0]}`).join(" ");
+        results.push({
+          rowIndex: rawRow?.rowIndex,
+          sku: typeof rawRow?.sku === "string" ? rawRow.sku : "",
+          status: "failed",
+          error: message || "This row is invalid.",
+        });
+        continue;
+      }
+      const row = parsed.data;
+      try {
+        if (row.categoryId) {
+          const category = await prisma.category.findUnique({ where: { id: row.categoryId }, select: { id: true } });
+          if (!category) throw new ValidationError({ categoryId: ["Category not found"] });
+        }
+        await assertSupplierExists(row.supplierId);
+
+        const { productData, variantData, secondaryCategoryIds, images, videos } = buildProductDataFromRow(row, {
+          categoryId: row.categoryId,
+          secondaryCategoryIds: row.secondaryCategoryIds ?? [],
+        });
+
+        const existingVariant = await prisma.variant.findUnique({
+          where: { sku: row.sku },
+          select: { id: true, productId: true },
+        });
+
+        let productId;
+        let variantId;
+
+        if (existingVariant) {
+          // Update path: same field set PATCH /products/:id already writes,
+          // applied directly since this row IS that product's full desired
+          // state (not a partial admin-form submission) — images/videos from
+          // the row are ADDED to whatever the product already has rather than
+          // replacing it outright, since a re-exported-then-reimported CSV
+          // round-trips the same image URLs and a full-replace would be a
+          // silent no-op at best and a lost-upload risk at worst if the
+          // export ever lagged behind an in-progress edit.
+          await prisma.variant.update({ where: { id: existingVariant.id }, data: variantData });
+          await prisma.product.update({
+            where: { id: existingVariant.productId },
+            data: productData,
+          });
+          if (secondaryCategoryIds.length || row.categoryId) {
+            const allSecondary = secondaryCategoryIds.filter((id) => id !== row.categoryId);
+            await prisma.productCategory.deleteMany({ where: { productId: existingVariant.productId } });
+            if (allSecondary.length) {
+              await prisma.productCategory.createMany({
+                data: allSecondary.map((categoryId) => ({ productId: existingVariant.productId, categoryId })),
+              });
+            }
+          }
+          if (images.length) {
+            const maxSort = await prisma.productImage.aggregate({
+              where: { productId: existingVariant.productId },
+              _max: { sortOrder: true },
+            });
+            await prisma.productImage.createMany({
+              data: images.map((img, i) => ({
+                ...img,
+                productId: existingVariant.productId,
+                sortOrder: (maxSort._max.sortOrder ?? -1) + 1 + i,
+              })),
+            });
+          }
+          if (videos.length) {
+            const maxSort = await prisma.productVideo.aggregate({
+              where: { productId: existingVariant.productId },
+              _max: { sortOrder: true },
+            });
+            await prisma.productVideo.createMany({
+              data: videos.map((v, i) => ({
+                ...v,
+                productId: existingVariant.productId,
+                sortOrder: (maxSort._max.sortOrder ?? -1) + 1 + i,
+              })),
+            });
+          }
+          productId = existingVariant.productId;
+          variantId = existingVariant.id;
+
+          // Stock is applied as a signed DELTA against current on-hand, not an
+          // overwrite — adjustStock writes a real StockMovement/AuditLog row,
+          // same as the Inventory page's manual "Adjust" action, so a bulk
+          // import's stock correction is exactly as auditable as any other
+          // stock mutation (see docs/workflows/order-lifecycle.md). Omitted
+          // columns (undefined, not 0) leave that location's stock untouched.
+          for (const [stockValue, locationId] of [
+            [row.showroomStock, showroomLocationId],
+            [row.warehouseStock, warehouseLocationId],
+          ]) {
+            if (stockValue == null || !locationId) continue;
+            const balance = await prisma.stockBalance.findUnique({
+              where: { variantId_locationId: { variantId: existingVariant.id, locationId } },
+            });
+            const currentOnHand = balance?.onHand ?? 0;
+            const delta = stockValue - currentOnHand;
+            if (delta !== 0) {
+              await inventoryService.adjustStock({
+                variantId: existingVariant.id,
+                locationId,
+                type: delta > 0 ? "ADJUSTMENT_INCREASE" : "ADJUSTMENT_DECREASE",
+                quantity: Math.abs(delta),
+                reasonCode: "bulk_import",
+                performedById: req.user.id,
+              });
+            }
+          }
+        } else {
+          // Create path: mirrors POST /products — slug auto-generated from
+          // name when the row didn't provide one, de-duplicated the same way
+          // a human would have to (appending -2, -3, ...) since a bulk file
+          // commonly has many rows sharing a near-identical name.
+          const baseSlug =
+            row.slug ||
+            row.name
+              .toLowerCase()
+              .trim()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/(^-|-$)/g, "") ||
+            row.sku.toLowerCase();
+          let slug = baseSlug;
+          let suffix = 2;
+          while (await prisma.product.findUnique({ where: { slug }, select: { id: true } })) {
+            slug = `${baseSlug}-${suffix++}`;
+          }
+
+          const created = await prisma.$transaction(async (tx) => {
+            const product = await tx.product.create({
+              data: {
+                ...productData,
+                slug,
+                variants: { create: [variantData] },
+                images: images.length ? { create: images.map((img, i) => ({ ...img, sortOrder: i })) } : undefined,
+                videos: videos.length ? { create: videos.map((v, i) => ({ ...v, sortOrder: i })) } : undefined,
+                categoryTags: secondaryCategoryIds.length
+                  ? { create: secondaryCategoryIds.map((categoryId) => ({ categoryId })) }
+                  : undefined,
+              },
+              include: { variants: true },
+            });
+            if (locations.length > 0) {
+              await tx.stockBalance.createMany({
+                data: product.variants.flatMap((v) => locations.map((loc) => ({ variantId: v.id, locationId: loc.id }))),
+                skipDuplicates: true,
+              });
+            }
+            return product;
+          });
+
+          productId = created.id;
+          variantId = created.variants[0].id;
+
+          for (const [stockValue, locationId] of [
+            [row.showroomStock, showroomLocationId],
+            [row.warehouseStock, warehouseLocationId],
+          ]) {
+            if (!stockValue || !locationId) continue;
+            await inventoryService.adjustStock({
+              variantId,
+              locationId,
+              type: "ADJUSTMENT_INCREASE",
+              quantity: stockValue,
+              reasonCode: "bulk_import",
+              performedById: req.user.id,
+            });
+          }
+        }
+
+        results.push({ rowIndex: row.rowIndex, sku: row.sku, status: existingVariant ? "updated" : "created", productId, variantId });
+      } catch (err) {
+        results.push({
+          rowIndex: row.rowIndex,
+          sku: row.sku,
+          status: "failed",
+          error: err instanceof ApiError ? err.message : "Failed to import this row.",
+        });
+      }
+    }
+
+    res.json({ results });
+  })
+);
+
+// Appends already-uploaded Cloudinary images/videos to existing products by
+// SKU — the Bulk Images step's final "attach" call, run after staff have
+// already uploaded files via the existing POST /admin/images and
+// /admin/videos endpoints and matched each one to a SKU client-side. Always
+// additive (never replaces existing images/videos), unlike PATCH
+// /products/:id's full-replace semantics — this step runs independently of
+// any single product edit and must never be able to silently drop photos
+// another staff member added moments earlier.
+router.post(
+  "/admin/products/bulk-attach-media",
+  requireAuth,
+  requirePermission("catalog:write"),
+  validateBody(bulkAttachMediaSchema),
+  asyncHandler(async (req, res) => {
+    const { attachments } = req.body;
+    const skus = attachments.map((a) => a.sku);
+    const variants = await prisma.variant.findMany({
+      where: { sku: { in: skus } },
+      select: { sku: true, productId: true },
+    });
+    const productIdBySku = new Map(variants.map((v) => [v.sku.toLowerCase(), v.productId]));
+
+    const results = [];
+    for (const attachment of attachments) {
+      const productId = productIdBySku.get(attachment.sku.toLowerCase());
+      if (!productId) {
+        results.push({ sku: attachment.sku, status: "failed", error: "No product matches this SKU." });
+        continue;
+      }
+      try {
+        if (attachment.images?.length) {
+          const maxSort = await prisma.productImage.aggregate({ where: { productId }, _max: { sortOrder: true } });
+          await prisma.productImage.createMany({
+            data: attachment.images.map((img, i) => ({
+              ...img,
+              productId,
+              sortOrder: (maxSort._max.sortOrder ?? -1) + 1 + i,
+            })),
+          });
+        }
+        if (attachment.videos?.length) {
+          const maxSort = await prisma.productVideo.aggregate({ where: { productId }, _max: { sortOrder: true } });
+          await prisma.productVideo.createMany({
+            data: attachment.videos.map((v, i) => ({
+              ...v,
+              productId,
+              sortOrder: (maxSort._max.sortOrder ?? -1) + 1 + i,
+            })),
+          });
+        }
+        results.push({ sku: attachment.sku, status: "attached", productId });
+      } catch {
+        results.push({ sku: attachment.sku, status: "failed", error: "Failed to attach media to this product." });
+      }
+    }
+
+    res.json({ results });
   })
 );
 

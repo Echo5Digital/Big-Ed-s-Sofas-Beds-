@@ -279,6 +279,108 @@ const productUpdateSchema = productCreateSchema.partial().extend({
   variants: z.array(variantUpdateSchema).optional(),
 });
 
+// ---------------------------------------------------------------------------
+// Bulk product import (admin Products "Bulk Import" wizard)
+// ---------------------------------------------------------------------------
+
+// One CSV row, after the admin app's client-side CSV parser has turned text
+// into fields but BEFORE category/supplier names are resolved to ids — that
+// resolution happens server-side in POST /catalog/admin/products/bulk-import/
+// preview, since only the server can look a name up against the real
+// Category/Supplier tables. Deliberately string-first (every numeric column
+// arrives as whatever text was in the spreadsheet cell) rather than reusing
+// productCreateSchema/variantFields directly — those expect already-typed
+// numbers and UUIDs, which a raw CSV row never has. z.coerce turns a blank
+// cell ("") into NaN/false rather than throwing, so callers can present a
+// normal "required field missing" error instead of a cryptic type error.
+const bulkImportRowSchema = z.object({
+  // 1-based position in the uploaded file, for error messages and matching
+  // the preview response back to the exact row the UI rendered.
+  rowIndex: z.number().int().nonnegative(),
+  name: z.string().trim().min(1, "Product Name is required").max(200),
+  slug: z
+    .string()
+    .trim()
+    .max(220)
+    .regex(/^[a-z0-9-]*$/, "lowercase letters, numbers, hyphens only")
+    .optional(),
+  sku: z.string().trim().min(1, "SKU is required").max(64),
+  status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
+  description: z.string().max(4000).optional(),
+  brand: z.string().trim().max(120).optional(),
+  // Plain text as typed in the sheet — resolved against Supplier.name by the
+  // preview route, not a Supplier.id. Blank means "leave/set no supplier".
+  supplierName: z.string().trim().max(200).optional(),
+  purchasePriceUsd: z.coerce.number().nonnegative().optional(),
+  compareAtPriceUsd: z.coerce.number().nonnegative().optional(),
+  // Required: a variant with no sale price makes no sense to create or
+  // update, unlike every other column here.
+  salePriceUsd: z.coerce.number().nonnegative(),
+  taxRatePercent: z.coerce.number().nonnegative().max(100).optional(),
+  // Semicolon-separated category NAMES (matches the export's "All
+  // Categories" column format) — resolved server-side the same way as
+  // supplierName. The first resolvable name becomes the primary categoryId,
+  // the rest become secondary categoryIds, mirroring how the admin form's
+  // CategoryMultiSelect already splits "first checked" vs "the rest".
+  categoryNames: z.string().trim().max(1000).optional(),
+  itemName: z.string().trim().max(160).optional(),
+  color: z.string().trim().max(80).optional(),
+  material: z.string().trim().max(120).optional(),
+  dimensions: z.string().trim().max(160).optional(),
+  // Showroom/Warehouse Stock are plain counts, applied as a signed delta
+  // against current on-hand (via inventoryService.adjustStock) rather than
+  // an overwrite — see POST .../bulk-import/commit. Omitted (not 0) means
+  // "don't touch this location's stock" so a CSV re-exported without these
+  // columns can't accidentally zero out real inventory.
+  showroomStock: z.coerce.number().int().nonnegative().optional(),
+  warehouseStock: z.coerce.number().int().nonnegative().optional(),
+  // Pipe-separated URLs, matching the export's "Image URLs"/"Video URLs"
+  // columns — re-importing an exported file round-trips existing Cloudinary
+  // links as plain productImageInputSchema entries (no publicId, since the
+  // export never included it; Cloudinary cleanup on replace isn't affected,
+  // this is additive like every other image on this row).
+  imageUrls: z.string().trim().max(4000).optional(),
+  videoUrls: z.string().trim().max(4000).optional(),
+  isWarrantied: z.coerce.boolean().optional(),
+  warrantyNote: z.string().trim().max(2000).optional(),
+});
+
+// Deliberately loose at the request-body layer: each row is validated
+// individually INSIDE the route handler via bulkImportRowSchema/
+// bulkImportCommitRowSchema.safeParse, not here. Validating the whole `rows`
+// array against bulkImportRowSchema with validateBody would reject the
+// ENTIRE request with one generic 422 the moment any single row fails (e.g.
+// one row missing its Sale Price among hundreds) — exactly the opposite of
+// what the "Map & Fix" step needs, which is to show staff precisely which
+// row is broken while still previewing/committing every other valid row.
+const bulkImportRequestShapeSchema = z.object({
+  rows: z.array(z.record(z.string(), z.unknown())).min(1).max(2000),
+});
+
+const bulkImportCommitRowSchema = bulkImportRowSchema.extend({
+  categoryId: z.string().uuid().optional().nullable(),
+  supplierId: z.string().uuid().optional().nullable(),
+});
+
+// POST /catalog/admin/products/bulk-attach-media — appends already-uploaded
+// Cloudinary images/videos to existing products by SKU, run as its own step
+// after bulk-import/commit (or any time) rather than folded into commit
+// itself, since the Bulk Images step matches files to ALREADY-EXISTING
+// products/variants across the whole catalog, not just rows from this
+// import batch.
+const bulkAttachMediaSchema = z.object({
+  attachments: z
+    .array(
+      z.object({
+        sku: z.string().trim().min(1).max(64),
+        images: z.array(productImageInputSchema).optional(),
+        videos: z.array(productVideoInputSchema).optional(),
+      })
+    )
+    .min(1)
+    .max(2000),
+});
+
 // Guest product review submission (storefront) — mirrors how a guest
 // Customer row is created from just a name/email at checkout, not a signed-in
 // account. 1-3 star reviews are held as PENDING for staff moderation; 4-5
@@ -738,6 +840,10 @@ module.exports = {
   productVideoInputSchema,
   productCreateSchema,
   productUpdateSchema,
+  bulkImportRowSchema,
+  bulkImportCommitRowSchema,
+  bulkImportRequestShapeSchema,
+  bulkAttachMediaSchema,
   reviewCreateSchema,
   contactMessageCreateSchema,
   returnMessageCreateSchema,

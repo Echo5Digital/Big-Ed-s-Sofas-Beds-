@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Download, MessageSquare, PlusCircle, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, MessageSquare, PlusCircle, Search, Trash2, Upload } from "lucide-react";
 import RequireAuth from "@/components/layout/RequireAuth";
 import PageHeader from "@/components/ui/PageHeader";
 import DataTable from "@/components/ui/DataTable";
@@ -435,13 +435,22 @@ function ProductsContent() {
         title="Products"
         subtitle="Catalog, variants, and pricing"
         action={
-          <Link
-            href="/products/new"
-            className="inline-flex items-center gap-2 rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
-          >
-            <PlusCircle className="size-4" aria-hidden="true" />
-            New Product
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/products/import"
+              className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-4 py-2 text-sm font-semibold text-brand-charcoal hover:bg-gray-50"
+            >
+              <Upload className="size-4" aria-hidden="true" />
+              Bulk Import
+            </Link>
+            <Link
+              href="/products/new"
+              className="inline-flex items-center gap-2 rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+            >
+              <PlusCircle className="size-4" aria-hidden="true" />
+              New Product
+            </Link>
+          </div>
         }
       />
 

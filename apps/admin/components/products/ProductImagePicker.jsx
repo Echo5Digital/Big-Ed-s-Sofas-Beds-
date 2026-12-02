@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import { Link2, Upload, X, GripVertical, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api/client";
+import { compressImages } from "@/lib/compressImage";
 
 let nextImageKeyId = 0;
 
@@ -49,8 +50,9 @@ export default function ProductImagePicker({ images, onChange }) {
     setError(null);
     setUploading(true);
     try {
+      const compressed = await compressImages(files);
       const formData = new FormData();
-      files.forEach((file) => formData.append("images", file));
+      compressed.forEach((file) => formData.append("images", file));
       const data = await api.upload("/catalog/admin/images", formData);
       onChange([...images, ...data.images.map((img) => ({ ...img, _key: `img-${nextImageKeyId++}` }))]);
     } catch (err) {
