@@ -1139,24 +1139,41 @@ function trimmedLower(value) {
   return value.trim().toLowerCase();
 }
 
-async function resolveCategoryNames(names) {
+// Fetched ONCE per request (both tables are small — dozens, not thousands —
+// so one findMany each is cheap) and passed into resolveCategoryNames/
+// resolveSupplierName below for every row to look up against in memory. A
+// bulk-import file commonly has hundreds of rows; calling findMany from
+// inside each row's own resolution (the original shape of this code) meant
+// a 734-row file fired 1,400+ concurrent queries, which blew through
+// Prisma's connection pool and surfaced as a flat "Internal server error"
+// with no rows ever resolving — see catalog.bulkImport.routes.test.js's
+// "resolves every row without exhausting the DB connection pool" test.
+async function loadCategorySupplierLookup() {
+  const [categories, suppliers] = await Promise.all([
+    prisma.category.findMany({ select: { id: true, name: true } }),
+    prisma.supplier.findMany({ select: { id: true, name: true } }),
+  ]);
+  return {
+    categoryByTrimmedLowerName: new Map(categories.map((c) => [trimmedLower(c.name), c.id])),
+    supplierByTrimmedLowerName: new Map(suppliers.map((s) => [trimmedLower(s.name), s])),
+  };
+}
+
+function resolveCategoryNames(names, { categoryByTrimmedLowerName }) {
   if (names.length === 0) return { ids: [], unmatched: [] };
-  const allCategories = await prisma.category.findMany({ select: { id: true, name: true } });
-  const byTrimmedLowerName = new Map(allCategories.map((c) => [trimmedLower(c.name), c.id]));
   const ids = [];
   const unmatched = [];
   for (const name of names) {
-    const id = byTrimmedLowerName.get(trimmedLower(name));
+    const id = categoryByTrimmedLowerName.get(trimmedLower(name));
     if (id) ids.push(id);
     else unmatched.push(name);
   }
   return { ids: [...new Set(ids)], unmatched };
 }
 
-async function resolveSupplierName(name) {
+function resolveSupplierName(name, { supplierByTrimmedLowerName }) {
   if (!name) return { id: null, unmatched: false };
-  const allSuppliers = await prisma.supplier.findMany({ select: { id: true, name: true } });
-  const match = allSuppliers.find((s) => trimmedLower(s.name) === trimmedLower(name));
+  const match = supplierByTrimmedLowerName.get(trimmedLower(name));
   return match ? { id: match.id, unmatched: false } : { id: null, unmatched: true };
 }
 
@@ -1226,58 +1243,59 @@ router.post(
     const skuCounts = new Map();
     for (const row of validRows) skuCounts.set(row.sku.toLowerCase(), (skuCounts.get(row.sku.toLowerCase()) ?? 0) + 1);
 
-    const results = await Promise.all(
-      parsedRows.map(async (parsed, i) => {
-        const rawRow = rows[i];
-        if (!parsed.success) {
-          const fieldErrors = parsed.error.flatten().fieldErrors;
-          const errors = Object.entries(fieldErrors).map(([field, messages]) => `${field}: ${messages[0]}`);
-          return {
-            rowIndex: rawRow?.rowIndex ?? i + 1,
-            sku: typeof rawRow?.sku === "string" ? rawRow.sku : "",
-            name: typeof rawRow?.name === "string" ? rawRow.name : "",
-            match: "create",
-            productId: null,
-            existingProductName: null,
-            categoryId: null,
-            secondaryCategoryIds: [],
-            categoryUnmapped: [],
-            supplierId: null,
-            supplierUnmapped: null,
-            errors,
-          };
-        }
+    // One fetch for the whole request (see loadCategorySupplierLookup), not
+    // one per row — resolveCategoryNames/resolveSupplierName below are now
+    // synchronous lookups against this in-memory snapshot.
+    const lookup = await loadCategorySupplierLookup();
 
-        const row = parsed.data;
-        const errors = [];
-        if ((skuCounts.get(row.sku.toLowerCase()) ?? 0) > 1) {
-          errors.push(`SKU "${row.sku}" appears more than once in this file.`);
-        }
-
-        const categoryNames = splitNames(row.categoryNames);
-        const [{ ids: categoryIds, unmatched: categoryUnmatched }, supplierResult] = await Promise.all([
-          resolveCategoryNames(categoryNames),
-          resolveSupplierName(row.supplierName),
-        ]);
-
-        const existing = variantBySku.get(row.sku.toLowerCase());
-
+    const results = parsedRows.map((parsed, i) => {
+      const rawRow = rows[i];
+      if (!parsed.success) {
+        const fieldErrors = parsed.error.flatten().fieldErrors;
+        const errors = Object.entries(fieldErrors).map(([field, messages]) => `${field}: ${messages[0]}`);
         return {
-          rowIndex: row.rowIndex,
-          sku: row.sku,
-          name: row.name,
-          match: existing ? "update" : "create",
-          productId: existing?.productId ?? null,
-          existingProductName: existing?.product?.name ?? null,
-          categoryId: categoryIds[0] ?? null,
-          secondaryCategoryIds: categoryIds.slice(1),
-          categoryUnmapped: categoryUnmatched,
-          supplierId: supplierResult.id,
-          supplierUnmapped: row.supplierName && supplierResult.unmatched ? row.supplierName : null,
+          rowIndex: rawRow?.rowIndex ?? i + 1,
+          sku: typeof rawRow?.sku === "string" ? rawRow.sku : "",
+          name: typeof rawRow?.name === "string" ? rawRow.name : "",
+          match: "create",
+          productId: null,
+          existingProductName: null,
+          categoryId: null,
+          secondaryCategoryIds: [],
+          categoryUnmapped: [],
+          supplierId: null,
+          supplierUnmapped: null,
           errors,
         };
-      })
-    );
+      }
+
+      const row = parsed.data;
+      const errors = [];
+      if ((skuCounts.get(row.sku.toLowerCase()) ?? 0) > 1) {
+        errors.push(`SKU "${row.sku}" appears more than once in this file.`);
+      }
+
+      const categoryNames = splitNames(row.categoryNames);
+      const { ids: categoryIds, unmatched: categoryUnmatched } = resolveCategoryNames(categoryNames, lookup);
+      const supplierResult = resolveSupplierName(row.supplierName, lookup);
+
+      const existing = variantBySku.get(row.sku.toLowerCase());
+
+      return {
+        rowIndex: row.rowIndex,
+        sku: row.sku,
+        name: row.name,
+        match: existing ? "update" : "create",
+        productId: existing?.productId ?? null,
+        existingProductName: existing?.product?.name ?? null,
+        categoryId: categoryIds[0] ?? null,
+        secondaryCategoryIds: categoryIds.slice(1),
+        categoryUnmapped: categoryUnmatched,
+        supplierId: supplierResult.id,
+        supplierUnmapped: row.supplierName && supplierResult.unmatched ? row.supplierName : null,
+        errors,
+      };
+    });
 
     res.json({ results });
   })

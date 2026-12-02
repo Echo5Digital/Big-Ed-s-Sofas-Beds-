@@ -241,6 +241,38 @@ describe("catalog.routes — bulk import", () => {
       expect(res.body.results[0].match).toBe("create");
       expect(res.body.results[1].errors.length).toBeGreaterThan(0);
     });
+
+    // Regression test: resolveCategoryNames/resolveSupplierName used to each
+    // run their own prisma.category/supplier.findMany() call from INSIDE the
+    // per-row Promise.all — fine for a 1-2 row test fixture, but a real
+    // ~700-row export fired 1,400+ concurrent queries, blew through the
+    // Prisma connection pool, and surfaced to staff as a flat "Internal
+    // server error" with every row showing "No records found" (the actual
+    // bug report this guards against). The lookup is now fetched once per
+    // request (loadCategorySupplierLookup) and resolved in memory per row —
+    // this sends enough rows that the old code would have reliably failed.
+    it("resolves every row without exhausting the DB connection pool on a large file", async () => {
+      const rowCount = 500;
+      const rows = Array.from({ length: rowCount }, (_, i) => ({
+        rowIndex: i + 1,
+        name: `Scale Test Product ${suffix}-${i}`,
+        sku: `BULK-SCALE-${suffix}-${i}`,
+        salePriceUsd: 10 + i,
+        categoryNames: category.name,
+        supplierName: supplier.name,
+      }));
+
+      const res = await request(app)
+        .post("/api/catalog/admin/products/bulk-import/preview")
+        .set("Cookie", managerCookie)
+        .send({ rows });
+
+      expect(res.status).toBe(200);
+      expect(res.body.results).toHaveLength(rowCount);
+      expect(res.body.results.every((r) => r.categoryId === category.id)).toBe(true);
+      expect(res.body.results.every((r) => r.supplierId === supplier.id)).toBe(true);
+      expect(res.body.results.every((r) => r.errors.length === 0)).toBe(true);
+    });
   });
 
   describe("POST /admin/products/bulk-import/commit", () => {
