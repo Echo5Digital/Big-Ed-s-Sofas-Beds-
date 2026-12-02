@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, MessageSquare, PlusCircle, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, MessageSquare, PlusCircle, Search, Trash2 } from "lucide-react";
 import RequireAuth from "@/components/layout/RequireAuth";
 import PageHeader from "@/components/ui/PageHeader";
 import DataTable from "@/components/ui/DataTable";
@@ -15,6 +15,125 @@ import { formatCentsAsCurrency } from "@/lib/formatCurrency";
 const STATUS_TONE = { ACTIVE: "success", DRAFT: "default", ARCHIVED: "warning" };
 
 const SEARCH_DEBOUNCE_MS = 300;
+
+// Column names and order mirror the New/Edit Product form fields exactly
+// (apps/admin/app/products/new/page.jsx, apps/admin/app/products/[id]/page.jsx
+// — both forms share the same fields), tab by tab: General, Inventory,
+// Category, Attributes, Linked Products, Warranty. "Image URLs"/"Video URLs"
+// append the Cloudinary links the form's pickers manage, and "Showroom
+// Stock"/"Warehouse Stock" append the two locations' on-hand-minus-
+// reserved-minus-quarantined availability (same figure as the Inventory
+// page's Adjust/Transfer actions, see computeAvailability) — neither is an
+// editable form field (the Edit form's Inventory tab explicitly says stock
+// is managed from the Inventory page instead), but both are things the table
+// never shows and were specifically asked for alongside the form fields.
+// Exported as its own constant so the header always matches the order values
+// are pushed in buildProductCsv below.
+const CSV_COLUMNS = [
+  // General
+  "Product Name",
+  "URL slug",
+  "SKU",
+  "Status",
+  "Description",
+  "Image URLs",
+  "Video URLs",
+  // Inventory
+  "Brand",
+  "Supplier",
+  "Purchase Price (USD)",
+  "Original Price (USD)",
+  "Sale Price (USD)",
+  "Tax (%)",
+  "Showroom Stock",
+  "Warehouse Stock",
+  // Category
+  "Category",
+  // Attributes
+  "Item Name",
+  "Color",
+  "Material",
+  "Dimensions",
+  // Linked Products
+  "Linked Products",
+  // Warranty
+  "Is Warrantied",
+  "Warranty Note",
+];
+
+function csvEscape(value) {
+  const str = value === null || value === undefined ? "" : String(value);
+  if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+  return str;
+}
+
+// Stock is tracked per variant/location (see computeAvailability in
+// catalog.routes.js), but a variant can have multiple stock rows at the same
+// location in principle — summed per type here so "Showroom Stock" always
+// means the total availableToSell across every SHOWROOM location on this
+// variant, not just the first row found.
+function stockByLocationType(variant, locationType) {
+  return (variant.availability?.byLocation ?? [])
+    .filter((l) => l.locationType === locationType)
+    .reduce((sum, l) => sum + l.availableToSell, 0);
+}
+
+function buildProductCsv(products, { includeCost }) {
+  const lines = [CSV_COLUMNS.map(csvEscape).join(",")];
+  for (const product of products) {
+    const allCategories = [
+      ...(product.category ? [product.category.name] : []),
+      ...(product.categories ?? []).map((c) => c.name),
+    ].join("; ");
+    const imageUrls = (product.images ?? []).map((img) => img.url).join(" | ");
+    const videoUrls = (product.videos ?? []).map((v) => v.url).join(" | ");
+    const linkedProductNames = (product.linkedProducts ?? []).map((p) => p.name).join("; ");
+    for (const variant of product.variants) {
+      lines.push(
+        [
+          product.name,
+          product.slug,
+          variant.sku,
+          product.status,
+          product.description,
+          imageUrls,
+          videoUrls,
+          product.brand,
+          product.supplier?.name,
+          includeCost && variant.costCents != null ? variant.costCents / 100 : "",
+          variant.compareAtCents != null ? variant.compareAtCents / 100 : "",
+          (variant.priceCents ?? 0) / 100,
+          variant.taxRatePercent,
+          stockByLocationType(variant, "SHOWROOM"),
+          stockByLocationType(variant, "WAREHOUSE"),
+          allCategories,
+          product.itemName,
+          product.color,
+          product.material,
+          product.dimensions,
+          linkedProductNames,
+          product.isWarrantied ? "Yes" : "No",
+          product.warrantyNote,
+        ]
+          .map(csvEscape)
+          .join(",")
+      );
+    }
+  }
+  return lines.join("\r\n");
+}
+
+function downloadCsv(csv, filename) {
+  const blob = new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 function ProductsContent() {
   const [products, setProducts] = useState(null);
@@ -68,6 +187,48 @@ function ProductsContent() {
   const [deleteBlockers, setDeleteBlockers] = useState(null); // set once DELETE comes back 409 ("has history")
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  const [exporting, setExporting] = useState(false);
+
+  // Export always pulls a fresh, unfiltered copy of the catalog straight from
+  // the API rather than reusing the `products` state above — that state can
+  // be a server-side search result capped at 200 rows (see the search
+  // useEffect), which would silently under-export. "Current Category" still
+  // narrows by categoryId client-side afterward, the same way the on-screen
+  // table does, so the exported rows always match what filtering logic
+  // considers "in this category".
+  async function handleExport(scope) {
+    setExporting(true);
+    setError(null);
+    try {
+      const data = await api.get("/catalog/admin/products");
+      const all = data.products ?? [];
+      const toExport =
+        scope === "category" && categoryId
+          ? all.filter((p) => p.category?.id === categoryId || p.categories.some((c) => c.id === categoryId))
+          : all;
+      const categoryName = categories.find((c) => c.id === categoryId)?.name;
+      // yyyy-mm-dd (en-CA formats dates in that order) so filenames sort
+      // chronologically wherever they land, same convention as the
+      // PO/reports exports elsewhere in the admin app.
+      const todayStamp = new Date().toLocaleDateString("en-CA");
+      // Strips characters that are illegal in a Windows/macOS filename
+      // (notably "/", which a category name could contain) without touching
+      // spaces or casing — this is a display filename, not a URL slug.
+      const scopeLabel = (scope === "category" && categoryName ? categoryName : "All").replace(/[\\/:*?"<>|]/g, "");
+      const filename = `BigEds ${scopeLabel} ${todayStamp}.csv`;
+      // costCents is only present on each variant at all when the signed-in
+      // user holds catalog:cost:view (see GET /admin/products'
+      // serializeProduct call) — checking the first variant we find here
+      // instead of re-deriving the permission client-side keeps this in sync
+      // with the server's own gate automatically.
+      const includeCost = all.some((p) => p.variants.some((v) => v.costCents !== undefined));
+      downloadCsv(buildProductCsv(toExport, { includeCost }), filename);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Failed to export products.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function toggleDeal(product, nextValue) {
     setDealsPending((prev) => new Set(prev).add(product.id));
@@ -286,34 +447,53 @@ function ProductsContent() {
 
       {error && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1 sm:max-w-xs">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-brand-charcoal/40"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by SKU or name"
-            aria-label="Search products by SKU or name"
-            className="w-full rounded-lg border border-black/15 py-2 pl-9 pr-3 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
-          />
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-brand-charcoal/40"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by SKU or name"
+              aria-label="Search products by SKU or name"
+              className="w-full rounded-lg border border-black/15 py-2 pl-9 pr-3 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+            />
+          </div>
+          <select
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            aria-label="Filter by category"
+            className="rounded-lg border border-black/15 px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red sm:w-56"
+          >
+            <option value="">All categories</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
         </div>
-        <select
-          value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
-          aria-label="Filter by category"
-          className="rounded-lg border border-black/15 px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red sm:w-56"
-        >
-          <option value="">All categories</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
+
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" icon={Download} onClick={() => handleExport("all")} disabled={exporting}>
+            {exporting ? "Exporting…" : "Export All (CSV)"}
+          </Button>
+          {categoryId && (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={Download}
+              onClick={() => handleExport("category")}
+              disabled={exporting}
+            >
+              Export Category (CSV)
+            </Button>
+          )}
+        </div>
       </div>
 
       {search.trim() && products !== null && products.length >= 200 && (
