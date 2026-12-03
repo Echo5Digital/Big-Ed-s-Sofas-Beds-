@@ -21,6 +21,7 @@ import {
   LogOut,
   MonitorSmartphone,
   CreditCard,
+  BookOpen,
 } from "lucide-react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { api } from "@/lib/api/client";
@@ -48,6 +49,7 @@ const NAV_ITEMS = [
   { label: "Advertisement", href: "/advertisement", icon: Megaphone, permission: "advertisements:send" },
   { label: "Users", href: "/users", icon: UserCog, permission: "users:manage" },
   { label: "Settings", href: "/settings", icon: Settings, permission: null },
+  { label: "Guide", href: "/guide", icon: BookOpen, permission: null },
 ];
 
 function NavLink({ item, pathname, onClick, count }) {
