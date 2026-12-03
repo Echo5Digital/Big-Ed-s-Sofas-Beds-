@@ -185,6 +185,21 @@ function OrderDetailContent() {
         }
       />
 
+      {order.pendingBackorders?.length > 0 && (
+        <Card className="mb-4 border-amber-200 bg-amber-50">
+          <p className="text-sm font-semibold text-amber-900">
+            Staff only — awaiting stock, not visible to the customer
+          </p>
+          <ul className="mt-1 flex flex-col gap-0.5 text-sm text-amber-800">
+            {order.pendingBackorders.map((b) => (
+              <li key={b.id}>
+                {b.quantity} × {b.sku} — {b.variantName}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="flex flex-col gap-2">
           <h2 className="font-display text-sm font-bold text-brand-charcoal">Totals</h2>

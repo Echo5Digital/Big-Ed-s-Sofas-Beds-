@@ -413,6 +413,7 @@ model Variant {
   orderLines                OrderLine[]
   poLines                   POLine[]
   countLines                CountLine[]
+  backorderAllocations      BackorderAllocation[]
   returnLines               ReturnLine[]
   replacementForReturnLines ReturnLine[]    @relation("ReturnLineReplacement")
   createdAt                 DateTime        @default(now())
@@ -494,6 +495,7 @@ model Location {
   goodsReceipts GoodsReceipt[]
   registers     Register[]
   returnLines   ReturnLine[]
+  backorderAllocations BackorderAllocation[]
   createdAt     DateTime        @default(now())
 
   @@index([type])
@@ -872,6 +874,7 @@ model Order {
   exchangeOfReturns    ReturnTransaction[]     @relation("ReturnTransactionExchangeOrder")
   storeCreditEntries   StoreCredit[]
   salesAttributions    OrderSalesAttribution[]
+  backorderAllocations BackorderAllocation[]
   createdAt            DateTime                @default(now())
   updatedAt            DateTime                @updatedAt
 
@@ -1431,6 +1434,40 @@ model StatusHistory {
   note      String?
   createdAt DateTime @default(now())
 
+  @@index([orderId])
+}
+
+// ---------------------------------------------------------------------------
+// Backorder allocation — closes the gap between "an order was confirmed
+// even though a line couldn't be fully reserved" (see reserveStock's
+// partial-reserve path in inventory.service.js) and "newly received PO
+// stock should go to whoever's been waiting longest before it becomes
+// general sellable stock again" (see receivePurchaseOrder in
+// purchasing.service.js). Customer-facing behavior is unaffected — the
+// order still confirms and reads exactly like a fully in-stock order; this
+// is purely an internal fulfillment record.
+// ---------------------------------------------------------------------------
+
+enum BackorderStatus {
+  WAITING
+  ALLOCATED
+  CANCELED
+}
+
+model BackorderAllocation {
+  id          String          @id @default(uuid())
+  variantId   String
+  variant     Variant         @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  locationId  String
+  location    Location        @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  orderId     String
+  order       Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  quantity    Int
+  status      BackorderStatus @default(WAITING)
+  allocatedAt DateTime?
+  createdAt   DateTime        @default(now())
+
+  @@index([variantId, locationId, status])
   @@index([orderId])
 }
 

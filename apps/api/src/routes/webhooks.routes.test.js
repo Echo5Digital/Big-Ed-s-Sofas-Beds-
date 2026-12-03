@@ -70,7 +70,7 @@ describe("webhooks.routes — Square payment.updated handler", () => {
         totalCents: 10000,
       },
     });
-    const reservation = await inventoryService.reserveStock({
+    const { reservation } = await inventoryService.reserveStock({
       variantId: variant.id,
       locationId: location.id,
       quantity: 1,

@@ -274,4 +274,232 @@ describe("inventory.service — floor hold and in-transit transfers", () => {
       );
     });
   });
+
+  // 3. Backorder allocation (allowBackorder) — online checkout (see
+  // orders.routes.js) confirms an order even when a line can't be fully
+  // reserved: it reserves whatever stock IS available as a normal
+  // Reservation and records the shortfall as a BackorderAllocation, rather
+  // than canceling the order. reserved never exceeds onHand — nothing is
+  // held against stock that doesn't exist.
+  describe("backorder allocation", () => {
+    const createdOrderIds = [];
+
+    // Every test in this block shares locationA/variant (same fixtures the
+    // floor-hold/transfer tests above use), so a WAITING BackorderAllocation
+    // left over from one test would otherwise silently feed into the next
+    // test's allocateWaitingBackorders call.
+    beforeEach(async () => {
+      await prisma.backorderAllocation.deleteMany({ where: { variantId: variant.id, locationId: locationA.id } });
+    });
+
+    async function createFixtureOrder() {
+      const order = await prisma.order.create({
+        data: {
+          orderNumber: `BACKORDER-TEST-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+          channel: "ONLINE",
+          status: "CONFIRMED",
+          paymentStatus: "PAID",
+          fulfillmentStatus: "RESERVED",
+          subtotalCents: 10000,
+          totalCents: 10000,
+        },
+      });
+      createdOrderIds.push(order.id);
+      return order;
+    }
+
+    afterAll(async () => {
+      await prisma.backorderAllocation.deleteMany({ where: { orderId: { in: createdOrderIds } } });
+      await prisma.reservation.deleteMany({ where: { orderId: { in: createdOrderIds } } });
+      await prisma.order.deleteMany({ where: { id: { in: createdOrderIds } } });
+    });
+
+    it("without allowBackorder, still throws on insufficient stock (unchanged default behavior)", async () => {
+      await seedBalance(locationA.id, 1);
+      const order = await createFixtureOrder();
+
+      await expect(
+        inventoryService.reserveStock({ variantId: variant.id, locationId: locationA.id, quantity: 2, orderId: order.id })
+      ).rejects.toThrow(/Insufficient stock available to reserve/);
+    });
+
+    it("with allowBackorder and zero stock, reserves nothing and backorders the full quantity", async () => {
+      await seedBalance(locationA.id, 0);
+      const order = await createFixtureOrder();
+
+      const { reservation, backorder } = await inventoryService.reserveStock({
+        variantId: variant.id,
+        locationId: locationA.id,
+        quantity: 3,
+        orderId: order.id,
+        allowBackorder: true,
+      });
+
+      expect(reservation).toBeNull();
+      expect(backorder).not.toBeNull();
+      expect(backorder.status).toBe("WAITING");
+      expect(backorder.quantity).toBe(3);
+
+      const balance = await getBalance(locationA.id);
+      expect(balance.reserved).toBe(0);
+    });
+
+    it("with allowBackorder and partial stock, reserves what's available and backorders the rest", async () => {
+      await seedBalance(locationA.id, 2);
+      const order = await createFixtureOrder();
+
+      const { reservation, backorder } = await inventoryService.reserveStock({
+        variantId: variant.id,
+        locationId: locationA.id,
+        quantity: 5,
+        orderId: order.id,
+        allowBackorder: true,
+      });
+
+      expect(reservation).not.toBeNull();
+      expect(reservation.quantity).toBe(2);
+      expect(reservation.status).toBe("ACTIVE");
+      expect(backorder.quantity).toBe(3);
+
+      const balance = await getBalance(locationA.id);
+      expect(balance.reserved).toBe(2);
+      expect(inventoryService.availableToSell(balance)).toBe(0);
+    });
+
+    it("with allowBackorder and sufficient stock, reserves normally with no backorder created", async () => {
+      await seedBalance(locationA.id, 10);
+      const order = await createFixtureOrder();
+
+      const { reservation, backorder } = await inventoryService.reserveStock({
+        variantId: variant.id,
+        locationId: locationA.id,
+        quantity: 4,
+        orderId: order.id,
+        allowBackorder: true,
+      });
+
+      expect(reservation.quantity).toBe(4);
+      expect(backorder).toBeNull();
+    });
+
+    it("allocateWaitingBackorders fills the oldest WAITING allocation first and decrements onHand directly (no reserved touch)", async () => {
+      await seedBalance(locationA.id, 0);
+      const olderOrder = await createFixtureOrder();
+      const newerOrder = await createFixtureOrder();
+
+      const { backorder: olderCreated } = await inventoryService.reserveStock({
+        variantId: variant.id,
+        locationId: locationA.id,
+        quantity: 2,
+        orderId: olderOrder.id,
+        allowBackorder: true,
+      });
+      await inventoryService.reserveStock({
+        variantId: variant.id,
+        locationId: locationA.id,
+        quantity: 2,
+        orderId: newerOrder.id,
+        allowBackorder: true,
+      });
+      // Force a strictly-earlier createdAt on the "older" allocation rather
+      // than relying on wall-clock timing between the two reserveStock
+      // calls above (createdAt only has millisecond resolution, and two
+      // calls back-to-back in a fast test run could tie) — this is the
+      // actual thing being tested (oldest-first ordering), so it must be
+      // deterministic, not timing-dependent.
+      await prisma.backorderAllocation.update({
+        where: { id: olderCreated.id },
+        data: { createdAt: new Date(Date.now() - 60000) },
+      });
+
+      // Only enough stock arrives to fill the OLDER order's backorder —
+      // mirrors receivePurchaseOrder's own call pattern: onHand is
+      // incremented by the receipt FIRST, then allocateWaitingBackorders
+      // decrements whatever it consumes, so the increment has to happen
+      // here too rather than assuming allocateWaitingBackorders conjures
+      // the stock itself.
+      await prisma.stockBalance.update({
+        where: { variantId_locationId: { variantId: variant.id, locationId: locationA.id } },
+        data: { onHand: { increment: 2 } },
+      });
+      const consumed = await prisma.$transaction((tx) =>
+        inventoryService.allocateWaitingBackorders(tx, {
+          variantId: variant.id,
+          locationId: locationA.id,
+          availableQty: 2,
+          performedById: null,
+        })
+      );
+      expect(consumed).toBe(2);
+
+      const olderBackorder = await prisma.backorderAllocation.findFirst({ where: { orderId: olderOrder.id } });
+      const newerBackorder = await prisma.backorderAllocation.findFirst({ where: { orderId: newerOrder.id } });
+      expect(olderBackorder.status).toBe("ALLOCATED");
+      expect(olderBackorder.allocatedAt).not.toBeNull();
+      expect(newerBackorder.status).toBe("WAITING");
+
+      const balance = await getBalance(locationA.id);
+      expect(balance.onHand).toBe(0);
+      expect(balance.reserved).toBe(0);
+
+      const movement = await prisma.stockMovement.findFirst({
+        where: { variantId: variant.id, locationId: locationA.id, type: "SALE", referenceId: olderOrder.id },
+      });
+      expect(movement).not.toBeNull();
+      expect(movement.quantity).toBe(2);
+    });
+
+    it("allocateWaitingBackorders splits a partially-filled allocation into a new WAITING remainder", async () => {
+      await seedBalance(locationA.id, 0);
+      const order = await createFixtureOrder();
+
+      await inventoryService.reserveStock({
+        variantId: variant.id,
+        locationId: locationA.id,
+        quantity: 5,
+        orderId: order.id,
+        allowBackorder: true,
+      });
+
+      await prisma.stockBalance.update({
+        where: { variantId_locationId: { variantId: variant.id, locationId: locationA.id } },
+        data: { onHand: { increment: 2 } },
+      });
+      const consumed = await prisma.$transaction((tx) =>
+        inventoryService.allocateWaitingBackorders(tx, {
+          variantId: variant.id,
+          locationId: locationA.id,
+          availableQty: 2,
+          performedById: null,
+        })
+      );
+      expect(consumed).toBe(2);
+
+      const allocations = await prisma.backorderAllocation.findMany({
+        where: { orderId: order.id },
+        orderBy: { createdAt: "asc" },
+      });
+      expect(allocations.length).toBe(2);
+      expect(allocations[0].status).toBe("ALLOCATED");
+      expect(allocations[0].quantity).toBe(2);
+      expect(allocations[1].status).toBe("WAITING");
+      expect(allocations[1].quantity).toBe(3);
+    });
+
+    it("allocateWaitingBackorders returns 0 and touches nothing when there's nothing waiting", async () => {
+      await seedBalance(locationA.id, 5);
+      const consumed = await prisma.$transaction((tx) =>
+        inventoryService.allocateWaitingBackorders(tx, {
+          variantId: variant.id,
+          locationId: locationA.id,
+          availableQty: 5,
+          performedById: null,
+        })
+      );
+      expect(consumed).toBe(0);
+
+      const balance = await getBalance(locationA.id);
+      expect(balance.onHand).toBe(5);
+    });
+  });
 });

@@ -1,5 +1,6 @@
 const { prisma } = require("@big-eds/database");
 const purchasingService = require("./purchasing.service");
+const inventoryService = require("./inventory.service");
 
 // Runs against the real dev database (same convention as pos.service.test.js
 // and catalog.routes.test.js — no Prisma mock layer). Covers the
@@ -396,5 +397,125 @@ describe("purchasing.service — receivePurchaseOrder pendingNote", () => {
     const updated = await prisma.pOLine.findUnique({ where: { id: poLine.id } });
     expect(updated.receivedQty).toBe(10);
     expect(updated.pendingNote).toBeNull();
+  });
+});
+
+// Integration coverage for receivePurchaseOrder's call into
+// inventoryService.allocateWaitingBackorders (see inventory.service.js and
+// inventory.service.test.js's isolated unit coverage of that function) —
+// confirms the full real-world path: a customer order confirms with a
+// shortfall recorded as a WAITING BackorderAllocation (via reserveStock's
+// allowBackorder), then receiving a PO for that same variant/location fills
+// it automatically before any leftover becomes general available stock.
+describe("purchasing.service — receivePurchaseOrder fills waiting backorders", () => {
+  let supplier;
+  let location;
+  let product;
+  let variant;
+  const createdOrderIds = [];
+
+  beforeAll(async () => {
+    supplier = await prisma.supplier.create({ data: { name: `Backorder Fill Test Supplier ${Date.now()}` } });
+    location = await prisma.location.create({ data: { name: "Backorder Fill Test Warehouse", type: "WAREHOUSE", isActive: true } });
+    product = await prisma.product.create({
+      data: { name: `Backorder Fill Test Product ${Date.now()}`, slug: `backorder-fill-test-${Date.now()}`, status: "ACTIVE" },
+    });
+    variant = await prisma.variant.create({
+      data: { productId: product.id, sku: `BACKORDER-FILL-TEST-${Date.now()}`, name: "Default", priceCents: 50000 },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.backorderAllocation.deleteMany({ where: { variantId: variant.id } });
+    await prisma.reservation.deleteMany({ where: { variantId: variant.id } });
+    await prisma.order.deleteMany({ where: { id: { in: createdOrderIds } } });
+    await prisma.priceHistory.deleteMany({ where: { variantId: variant.id } });
+    await prisma.receiptLine.deleteMany({ where: { poLine: { variantId: variant.id } } });
+    await prisma.goodsReceipt.deleteMany({ where: { purchaseOrder: { lines: { some: { variantId: variant.id } } } } });
+    await prisma.pOLine.deleteMany({ where: { variantId: variant.id } });
+    await prisma.purchaseOrder.deleteMany({ where: { supplierId: supplier.id } });
+    await prisma.stockMovement.deleteMany({ where: { variantId: variant.id } });
+    await prisma.stockBalance.deleteMany({ where: { variantId: variant.id } });
+    await prisma.variant.delete({ where: { id: variant.id } });
+    await prisma.product.delete({ where: { id: product.id } });
+    await prisma.location.delete({ where: { id: location.id } });
+    await prisma.supplier.delete({ where: { id: supplier.id } });
+  });
+
+  async function createFixtureOrder() {
+    const order = await prisma.order.create({
+      data: {
+        orderNumber: `BACKORDER-FILL-ORDER-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+        channel: "ONLINE",
+        status: "CONFIRMED",
+        paymentStatus: "PAID",
+        fulfillmentStatus: "RESERVED",
+        subtotalCents: 50000,
+        totalCents: 50000,
+      },
+    });
+    createdOrderIds.push(order.id);
+    return order;
+  }
+
+  it("fills a WAITING backorder on receipt before any leftover becomes general onHand", async () => {
+    await prisma.stockBalance.upsert({
+      where: { variantId_locationId: { variantId: variant.id, locationId: location.id } },
+      update: { onHand: 0, reserved: 0 },
+      create: { variantId: variant.id, locationId: location.id, onHand: 0 },
+    });
+
+    const order = await createFixtureOrder();
+    const { reservation, backorder } = await inventoryService.reserveStock({
+      variantId: variant.id,
+      locationId: location.id,
+      quantity: 2,
+      orderId: order.id,
+      allowBackorder: true,
+    });
+    expect(reservation).toBeNull();
+    expect(backorder.status).toBe("WAITING");
+
+    const po = await prisma.purchaseOrder.create({
+      data: {
+        poNumber: `PO-BACKORDER-FILL-${Date.now()}`,
+        status: "SENT_TO_VENDOR",
+        supplierId: supplier.id,
+        locationId: location.id,
+        lines: {
+          create: [{ variantId: variant.id, skuSnapshot: variant.sku, expectedQty: 5, unitCostCents: 10000 }],
+        },
+      },
+      include: { lines: true },
+    });
+
+    await purchasingService.receivePurchaseOrder({
+      purchaseOrderId: po.id,
+      locationId: location.id,
+      lines: [{ poLineId: po.lines[0].id, acceptedQty: 5 }],
+      receivedById: null,
+    });
+
+    const updatedBackorder = await prisma.backorderAllocation.findUnique({ where: { id: backorder.id } });
+    expect(updatedBackorder.status).toBe("ALLOCATED");
+    expect(updatedBackorder.allocatedAt).not.toBeNull();
+
+    const balance = await prisma.stockBalance.findUnique({
+      where: { variantId_locationId: { variantId: variant.id, locationId: location.id } },
+    });
+    // 5 received - 2 consumed by the backorder = 3 left as real available stock.
+    expect(balance.onHand).toBe(3);
+    expect(balance.reserved).toBe(0);
+
+    const saleMovement = await prisma.stockMovement.findFirst({
+      where: { variantId: variant.id, locationId: location.id, type: "SALE", referenceId: order.id },
+    });
+    expect(saleMovement).not.toBeNull();
+    expect(saleMovement.quantity).toBe(2);
+
+    const receiptMovement = await prisma.stockMovement.findFirst({
+      where: { variantId: variant.id, locationId: location.id, type: "RECEIPT" },
+    });
+    expect(receiptMovement.quantity).toBe(5);
   });
 });

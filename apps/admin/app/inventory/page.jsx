@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeftRight,
   ClipboardCheck,
+  Hourglass,
   PackageSearch,
   PackagePlus,
   Search,
@@ -827,6 +828,13 @@ function InventoryContent() {
             >
               <Truck className="size-4" aria-hidden="true" />
               In-Transit Transfers
+            </Link>
+            <Link
+              href="/inventory/backorders"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-black/15 px-3 py-1.5 text-sm font-semibold hover:bg-gray-50"
+            >
+              <Hourglass className="size-4" aria-hidden="true" />
+              Backorders
             </Link>
             <label className="flex min-h-9 items-center gap-2 py-1.5 text-sm font-medium text-brand-charcoal">
               <input

@@ -1,5 +1,6 @@
 const { prisma } = require("@big-eds/database");
 const { ConflictError, NotFoundError } = require("../lib/errors");
+const inventoryService = require("./inventory.service");
 
 // Extracted from POST /purchase-orders/:id/receive (purchasing.routes.js) so
 // this transaction can be covered by a direct unit test (see
@@ -109,6 +110,21 @@ async function receivePurchaseOrder({ purchaseOrderId, locationId, notes, lines,
               referenceId: createdReceipt.id,
               performedById: receivedById,
             },
+          });
+
+          // Newly-received stock fills any WAITING BackorderAllocation rows
+          // for this (variant, location) first — oldest customer order
+          // waiting longest gets it before any leftover becomes general
+          // sellable stock. Runs inside this same transaction so a partial
+          // receipt and the backorder fill it unlocks commit or roll back
+          // together; allocateWaitingBackorders itself decrements onHand
+          // again for whatever it consumes, so only the remainder (if any)
+          // stays as real available-to-sell onHand.
+          await inventoryService.allocateWaitingBackorders(tx, {
+            variantId: poLine.variantId,
+            locationId,
+            availableQty: receiptLine.acceptedQty,
+            performedById: receivedById,
           });
 
           // Variant.costCents ("last known supplier cost") reflects what we

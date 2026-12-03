@@ -175,24 +175,21 @@ router.post(
       });
     });
 
-    const reservationFailures = [];
+    // allowBackorder: true — a line that can't be fully reserved no longer
+    // cancels the whole order. reserveStock instead reserves whatever stock
+    // IS available and records the remainder as a BackorderAllocation (an
+    // internal fulfillment record only — see inventory.service.js). The
+    // customer-facing checkout flow is unaffected: this order confirms
+    // exactly like a fully in-stock one. Staff see the gap via
+    // GET /inventory/backorders; receivePurchaseOrder fills it automatically
+    // (oldest-first) once stock actually arrives.
     for (const line of lines) {
-      try {
-        await inventoryService.reserveStock({
-          variantId: line.variantId,
-          locationId: warehouse.id,
-          quantity: line.quantity,
-          orderId: order.id,
-        });
-      } catch {
-        reservationFailures.push(line.variantId);
-      }
-    }
-
-    if (reservationFailures.length > 0) {
-      await prisma.order.update({ where: { id: order.id }, data: { status: "CANCELED" } });
-      throw new ConflictError("One or more items went out of stock during checkout", {
-        unavailableVariantIds: reservationFailures,
+      await inventoryService.reserveStock({
+        variantId: line.variantId,
+        locationId: warehouse.id,
+        quantity: line.quantity,
+        orderId: order.id,
+        allowBackorder: true,
       });
     }
 
@@ -473,6 +470,14 @@ const ADMIN_ORDER_DETAIL_INCLUDE = {
   billingAddress: true,
   discountApprovedBy: { select: { id: true, firstName: true, lastName: true } },
   salesAttributions: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
+  // Internal-only (see serializeAdminOrderDetail) — never surfaced to the
+  // customer-facing storefront order views, which use a different
+  // serializer (customerAccount.service.js's own order shape) that doesn't
+  // include this relation at all.
+  backorderAllocations: {
+    where: { status: "WAITING" },
+    include: { variant: { select: { sku: true, name: true } } },
+  },
 };
 
 function serializeAdminOrderDetail(order, addressById) {
@@ -574,6 +579,20 @@ function serializeAdminOrderDetail(order, addressById) {
       toValue: h.toValue,
       note: h.note,
       createdAt: h.createdAt,
+    })),
+    // Staff-only visibility into reserveStock's allowBackorder path (see
+    // inventory.service.js) — the order itself reads identically to a
+    // fully in-stock one everywhere else; this is purely so warehouse/
+    // purchasing staff know not to treat it as fully ready to pick/deliver
+    // until these clear (they close automatically once the related PO is
+    // received — see purchasing.service.js's allocateWaitingBackorders).
+    pendingBackorders: order.backorderAllocations.map((b) => ({
+      id: b.id,
+      variantId: b.variantId,
+      sku: b.variant.sku,
+      variantName: b.variant.name,
+      quantity: b.quantity,
+      createdAt: b.createdAt,
     })),
   };
 }

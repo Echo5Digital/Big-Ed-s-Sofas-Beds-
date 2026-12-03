@@ -382,31 +382,64 @@ async function cancelTransfer({ transferId, performedById }) {
 }
 
 // Reserves stock for an order (online checkout hold or POS deposit). Throws
-// ConflictError if available-to-sell can't cover the request — caller is
-// responsible for surfacing that as an out-of-stock condition rather than
-// silently overselling.
-async function reserveStock({ variantId, locationId, quantity, orderId, ttlMinutes = RESERVATION_TTL_MINUTES }) {
+// ConflictError if available-to-sell can't cover the request and
+// allowBackorder isn't set — caller is responsible for surfacing that as an
+// out-of-stock condition rather than silently overselling.
+//
+// allowBackorder (opt-in, only passed by online checkout — see
+// orders.routes.js) changes the shortfall case: instead of throwing, it
+// reserves whatever IS actually available (a real Reservation, same as
+// always) and records the remainder as a BackorderAllocation — a purely
+// internal fulfillment record, never a second reservation against stock
+// that doesn't exist. StockBalance.reserved is never incremented for the
+// backordered quantity, preserving the invariant that reserved can never
+// exceed onHand. The order itself confirms exactly like a fully in-stock
+// order (see checkout's caller) — customers see no difference; staff see
+// the gap via GET /inventory/backorders. See purchasing.service.js's
+// receivePurchaseOrder for how a BackorderAllocation later gets filled.
+async function reserveStock({
+  variantId,
+  locationId,
+  quantity,
+  orderId,
+  ttlMinutes = RESERVATION_TTL_MINUTES,
+  allowBackorder = false,
+}) {
   return prisma.$transaction(async (tx) => {
     const balance = await getOrCreateBalance(tx, variantId, locationId);
+    const available = availableToSell(balance);
 
-    if (availableToSell(balance) < quantity) {
+    if (available < quantity && !allowBackorder) {
       throw new ConflictError("Insufficient stock available to reserve", {
-        availableToSell: availableToSell(balance),
+        availableToSell: available,
         requested: quantity,
       });
     }
 
-    await tx.stockBalance.update({
-      where: { id: balance.id },
-      data: { reserved: { increment: quantity } },
-    });
+    const reservedQty = allowBackorder ? Math.max(0, Math.min(quantity, available)) : quantity;
+    const backorderedQty = quantity - reservedQty;
 
-    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
-    const reservation = await tx.reservation.create({
-      data: { variantId, locationId, quantity, orderId, expiresAt, status: "ACTIVE" },
-    });
+    let reservation = null;
+    if (reservedQty > 0) {
+      await tx.stockBalance.update({
+        where: { id: balance.id },
+        data: { reserved: { increment: reservedQty } },
+      });
 
-    return reservation;
+      const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+      reservation = await tx.reservation.create({
+        data: { variantId, locationId, quantity: reservedQty, orderId, expiresAt, status: "ACTIVE" },
+      });
+    }
+
+    let backorder = null;
+    if (backorderedQty > 0) {
+      backorder = await tx.backorderAllocation.create({
+        data: { variantId, locationId, orderId, quantity: backorderedQty, status: "WAITING" },
+      });
+    }
+
+    return { reservation, backorder };
   });
 }
 
@@ -565,6 +598,86 @@ async function expireOneReservation(reservation) {
   });
 }
 
+// Fills WAITING BackorderAllocation rows for a (variant, location) pair,
+// oldest-first, using up to `availableQty` units of onHand that was just
+// received — called from WITHIN purchasing.service.js's receivePurchaseOrder
+// transaction (takes `tx`, not a fresh prisma.$transaction, so a partial
+// receipt and its backorder fill commit or roll back together). Each filled
+// allocation decrements onHand directly (via the same onHand-only mechanic
+// reserveAndConvertForSale uses — nothing was ever held in `reserved` for a
+// backordered quantity, so there's nothing to convert, only a sale to
+// record) and writes a SALE movement, since the order backing it is already
+// paid per the online-checkout flow that created it (see reserveStock's
+// allowBackorder path) — this is the moment that order's gap actually
+// closes, not a new reservation waiting on a second confirmation step.
+// Returns the quantity actually consumed, so the caller knows how much of
+// `availableQty` is left to become general sellable stock.
+async function allocateWaitingBackorders(tx, { variantId, locationId, availableQty, performedById }) {
+  let remaining = availableQty;
+  if (remaining <= 0) return 0;
+
+  const waiting = await tx.backorderAllocation.findMany({
+    where: { variantId, locationId, status: "WAITING" },
+    orderBy: { createdAt: "asc" },
+  });
+
+  let consumed = 0;
+  for (const allocation of waiting) {
+    if (remaining <= 0) break;
+    const fillQty = Math.min(remaining, allocation.quantity);
+
+    const balance = await getOrCreateBalance(tx, variantId, locationId);
+    await tx.stockBalance.update({
+      where: { id: balance.id },
+      data: { onHand: { decrement: fillQty } },
+    });
+
+    await tx.stockMovement.create({
+      data: {
+        variantId,
+        locationId,
+        type: "SALE",
+        quantity: fillQty,
+        referenceType: "Order",
+        referenceId: allocation.orderId,
+        performedById,
+      },
+    });
+
+    if (fillQty >= allocation.quantity) {
+      await tx.backorderAllocation.update({
+        where: { id: allocation.id },
+        data: { status: "ALLOCATED", allocatedAt: new Date() },
+      });
+    } else {
+      // Partial fill: this allocation still owes (allocation.quantity -
+      // fillQty) — split it into a new, smaller WAITING row for the
+      // remainder rather than mutating this one's quantity, so the
+      // ALLOCATED row's quantity always matches what was actually filled
+      // (an audit trail of "was this one ever fully allocated at once"
+      // that overwriting the original quantity would destroy).
+      await tx.backorderAllocation.update({
+        where: { id: allocation.id },
+        data: { quantity: fillQty, status: "ALLOCATED", allocatedAt: new Date() },
+      });
+      await tx.backorderAllocation.create({
+        data: {
+          variantId,
+          locationId,
+          orderId: allocation.orderId,
+          quantity: allocation.quantity - fillQty,
+          status: "WAITING",
+        },
+      });
+    }
+
+    remaining -= fillQty;
+    consumed += fillQty;
+  }
+
+  return consumed;
+}
+
 // Lazily expire reservations past their TTL. Called before any read that
 // needs an accurate available-to-sell figure (catalog reads, PDP, checkout),
 // so this runs on hot paths (every checkout, every admin inventory-balances
@@ -615,6 +728,7 @@ module.exports = {
   releaseReservation,
   convertReservationToSale,
   reserveAndConvertForSale,
+  allocateWaitingBackorders,
   expireStaleReservations,
   availableToSell,
 };

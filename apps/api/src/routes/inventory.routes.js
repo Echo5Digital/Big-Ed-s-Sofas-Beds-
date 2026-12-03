@@ -13,7 +13,7 @@ const { LOW_STOCK_THRESHOLD } = require("@big-eds/config");
 const { asyncHandler } = require("../middleware/asyncHandler");
 const { validateBody } = require("../middleware/validate");
 const { requireAuth, requirePermission } = require("../middleware/auth");
-const { NotFoundError } = require("../lib/errors");
+const { NotFoundError, ConflictError } = require("../lib/errors");
 const inventoryService = require("../services/inventory.service");
 const countsService = require("../services/counts.service");
 const returnDispositionService = require("../services/returnDisposition.service");
@@ -361,6 +361,63 @@ router.post(
       decidedById: req.user.id,
     });
     res.json({ line });
+  })
+);
+
+// --- Backorders ------------------------------------------------------------
+// Internal-only staff queue (see reserveStock's allowBackorder path in
+// inventory.service.js and orders.routes.js's checkout) — customers see no
+// difference between a fully-reserved order and one with a gap recorded
+// here; this is purely so staff know a line is still waiting on a PO
+// before treating the order as truly ready to pick/deliver. Rows close
+// automatically (status -> ALLOCATED) once receivePurchaseOrder's
+// allocateWaitingBackorders fills them — there is no manual "resolve"
+// action the way Counts/Quarantine have, only cancel for a genuinely dead
+// order (e.g. the customer's order itself got canceled).
+router.get(
+  "/backorders",
+  requirePermission("inventory:read"),
+  asyncHandler(async (req, res) => {
+    const backorders = await prisma.backorderAllocation.findMany({
+      where: { status: "WAITING" },
+      include: {
+        variant: { select: { sku: true, name: true, product: { select: { name: true } } } },
+        location: { select: { name: true } },
+        order: { select: { orderNumber: true, createdAt: true } },
+      },
+      orderBy: { createdAt: "asc" },
+      take: 200,
+    });
+    res.json({ backorders });
+  })
+);
+
+router.post(
+  "/backorders/:id/cancel",
+  requirePermission("inventory:adjust"),
+  asyncHandler(async (req, res) => {
+    const backorder = await prisma.backorderAllocation.findUnique({ where: { id: req.params.id } });
+    if (!backorder) throw new NotFoundError("Backorder allocation not found");
+    if (backorder.status !== "WAITING") {
+      throw new ConflictError(`Cannot cancel a backorder allocation in status ${backorder.status}`);
+    }
+
+    const updated = await prisma.backorderAllocation.update({
+      where: { id: backorder.id },
+      data: { status: "CANCELED" },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: req.user.id,
+        action: "inventory.backorder.cancel",
+        entityType: "BackorderAllocation",
+        entityId: backorder.id,
+        metadata: { variantId: backorder.variantId, locationId: backorder.locationId, orderId: backorder.orderId, quantity: backorder.quantity },
+      },
+    });
+
+    res.json({ backorder: updated });
   })
 );
 
