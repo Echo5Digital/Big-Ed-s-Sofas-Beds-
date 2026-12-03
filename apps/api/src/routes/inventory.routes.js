@@ -1,12 +1,19 @@
 const express = require("express");
 const { prisma, Prisma } = require("@big-eds/database");
-const { stockAdjustSchema, stockTransferSchema, countCreateSchema, countSubmitSchema } = require("@big-eds/validation");
+const {
+  stockAdjustSchema,
+  stockTransferSchema,
+  countCreateSchema,
+  countSubmitSchema,
+  countApproveSchema,
+} = require("@big-eds/validation");
 const { LOW_STOCK_THRESHOLD } = require("@big-eds/config");
 const { asyncHandler } = require("../middleware/asyncHandler");
 const { validateBody } = require("../middleware/validate");
 const { requireAuth, requirePermission } = require("../middleware/auth");
-const { NotFoundError, ConflictError } = require("../lib/errors");
+const { NotFoundError } = require("../lib/errors");
 const inventoryService = require("../services/inventory.service");
+const countsService = require("../services/counts.service");
 const { escapeLikeWildcards } = require("../lib/searchText");
 
 const router = express.Router();
@@ -170,14 +177,27 @@ router.get(
   asyncHandler(async (req, res) => {
     // Hard-capped (same convention as orders.routes.js/reports.routes.js) —
     // previously had no take at all, so every cycle count ever submitted,
-    // with all of its lines, was fetched on every call. No admin UI calls
-    // this endpoint today, so a cap rather than true pagination for now.
+    // with all of its lines, was fetched on every call. Backs the admin
+    // Inventory Counts list, so a cap rather than true pagination for now.
     const counts = await prisma.count.findMany({
-      include: { location: true, lines: true },
+      include: countsService.COUNT_DETAIL_INCLUDE,
       orderBy: { createdAt: "desc" },
       take: 200,
     });
     res.json({ counts });
+  })
+);
+
+router.get(
+  "/counts/:id",
+  requirePermission("inventory:read"),
+  asyncHandler(async (req, res) => {
+    const count = await prisma.count.findUnique({
+      where: { id: req.params.id },
+      include: countsService.COUNT_DETAIL_INCLUDE,
+    });
+    if (!count) throw new NotFoundError("Count not found");
+    res.json({ count });
   })
 );
 
@@ -199,72 +219,44 @@ router.post(
   })
 );
 
+// Computes/stores counted quantities and discrepancies and moves the count
+// to PENDING_APPROVAL — deliberately does NOT touch StockBalance. Applying
+// the discrepancy adjustments now requires a separate manager approval (see
+// POST /counts/:id/approve below); this split is what makes the five
+// mandatory inventory controls' "require manager approval for adjustments"
+// rule real instead of a submit-and-it's-already-live operation.
 router.post(
   "/counts/:id/submit",
   requirePermission("inventory:adjust"),
   validateBody(countSubmitSchema),
   asyncHandler(async (req, res) => {
-    const result = await prisma.$transaction(async (tx) => {
-      // Re-fetch inside the transaction (not reused from an earlier
-      // findUnique outside it) so a retried/duplicate submit of the same
-      // count sees the COMPLETED status set by a prior call and is rejected
-      // instead of re-applying every discrepancy a second time.
-      const count = await tx.count.findUnique({ where: { id: req.params.id }, include: { lines: true } });
-      if (!count) throw new NotFoundError("Count not found");
-      if (count.status !== "OPEN") {
-        throw new ConflictError("This count has already been submitted", { status: count.status });
-      }
-
-      for (const submitted of req.body.lines) {
-        const line = count.lines.find((l) => l.id === submitted.lineId);
-        if (!line) continue;
-
-        const discrepancy = submitted.countedQty - line.expectedQty;
-        await tx.countLine.update({
-          where: { id: line.id },
-          data: { countedQty: submitted.countedQty, discrepancy },
-        });
-
-        if (discrepancy !== 0) {
-          const type = discrepancy > 0 ? "ADJUSTMENT_INCREASE" : "ADJUSTMENT_DECREASE";
-          const quantity = Math.abs(discrepancy);
-
-          // getOrCreateBalance takes a row-level SELECT ... FOR UPDATE lock
-          // before this transaction mutates onHand — the same protection
-          // adjustStock() uses elsewhere, needed here because a concurrent
-          // manual adjustment or another count submission could otherwise
-          // race with this read-then-write.
-          const balance = await inventoryService.getOrCreateBalance(tx, line.variantId, count.locationId);
-          const nextOnHand = type === "ADJUSTMENT_INCREASE" ? balance.onHand + quantity : balance.onHand - quantity;
-
-          await tx.stockBalance.update({
-            where: { id: balance.id },
-            data: { onHand: nextOnHand },
-          });
-
-          await tx.stockMovement.create({
-            data: {
-              variantId: line.variantId,
-              locationId: count.locationId,
-              type,
-              quantity,
-              reasonCode: "cycle_count_discrepancy",
-              referenceType: "Count",
-              referenceId: count.id,
-              performedById: req.user.id,
-            },
-          });
-        }
-      }
-
-      return tx.count.update({
-        where: { id: count.id },
-        data: { status: "COMPLETED", completedAt: new Date() },
-        include: { lines: true },
-      });
+    const count = await countsService.submitCount({
+      countId: req.params.id,
+      lines: req.body.lines,
+      submittedById: req.user.id,
     });
+    res.json({ count });
+  })
+);
 
-    res.json({ count: result });
+// Manager-gated (reuses purchasing:approve — the same "manager approval
+// gate" permission already used for PO approval, rather than a new
+// permission key) decision on a PENDING_APPROVAL count. Approving applies
+// every non-zero discrepancy to StockBalance atomically; rejecting leaves
+// stock untouched and sends the count back to OPEN so counted quantities
+// can be re-entered (e.g. after a recount), recording why.
+router.post(
+  "/counts/:id/approve",
+  requirePermission("purchasing:approve"),
+  validateBody(countApproveSchema),
+  asyncHandler(async (req, res) => {
+    const count = await countsService.approveCount({
+      countId: req.params.id,
+      approve: req.body.approve,
+      rejectionReason: req.body.rejectionReason,
+      decidedById: req.user.id,
+    });
+    res.json({ count });
   })
 );
 

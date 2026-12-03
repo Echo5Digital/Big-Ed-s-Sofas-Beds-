@@ -1,8 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeftRight, PackagePlus, Search, SlidersHorizontal, TrendingUp } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, PackagePlus, Search, SlidersHorizontal, TrendingUp } from "lucide-react";
 import RequireAuth from "@/components/layout/RequireAuth";
 import PageHeader from "@/components/ui/PageHeader";
 import DataTable from "@/components/ui/DataTable";
@@ -662,15 +663,24 @@ function InventoryContent() {
         title="Inventory"
         subtitle="Stock by location, reservations, and adjustments"
         action={
-          <label className="flex min-h-9 items-center gap-2 py-1.5 text-sm font-medium text-brand-charcoal">
-            <input
-              type="checkbox"
-              checked={lowStockOnly}
-              onChange={(e) => setLowStockOnly(e.target.checked)}
-              className="size-4 rounded border-black/20 text-brand-red focus:ring-brand-red"
-            />
-            Low stock only
-          </label>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/inventory/counts"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-black/15 px-3 py-1.5 text-sm font-semibold hover:bg-gray-50"
+            >
+              <ClipboardCheck className="size-4" aria-hidden="true" />
+              Cycle Counts
+            </Link>
+            <label className="flex min-h-9 items-center gap-2 py-1.5 text-sm font-medium text-brand-charcoal">
+              <input
+                type="checkbox"
+                checked={lowStockOnly}
+                onChange={(e) => setLowStockOnly(e.target.checked)}
+                className="size-4 rounded border-black/20 text-brand-red focus:ring-brand-red"
+              />
+              Low stock only
+            </label>
+          </div>
         }
       />
 

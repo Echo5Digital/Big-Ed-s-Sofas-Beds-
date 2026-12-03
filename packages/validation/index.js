@@ -457,6 +457,20 @@ const countSubmitSchema = z.object({
     .min(1),
 });
 
+// POST /counts/:id/approve — a manager's decision on a PENDING_APPROVAL
+// count. Rejecting requires a reason (same convention as the POS register
+// reopen-deny flow) since a rejected count still needs a human-readable
+// record of why its discrepancies weren't applied.
+const countApproveSchema = z
+  .object({
+    approve: z.boolean(),
+    rejectionReason: z.string().max(500).optional().nullable(),
+  })
+  .refine((value) => value.approve || Boolean(value.rejectionReason?.trim()), {
+    message: "A rejection reason is required when rejecting a count",
+    path: ["rejectionReason"],
+  });
+
 // ---------------------------------------------------------------------------
 // Purchasing
 // ---------------------------------------------------------------------------
@@ -865,6 +879,7 @@ module.exports = {
   stockTransferSchema,
   countCreateSchema,
   countSubmitSchema,
+  countApproveSchema,
   supplierCreateSchema,
   supplierUpdateSchema,
   purchaseOrderCreateSchema,
