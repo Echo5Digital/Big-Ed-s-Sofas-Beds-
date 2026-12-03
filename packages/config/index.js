@@ -25,6 +25,8 @@ const STOCK_MOVEMENT_TYPES = [
   "RETURN_TO_VENDOR",
   "WRITE_OFF",
   "CLEARANCE_RELEASE",
+  "FLOOR_HOLD",
+  "FLOOR_HOLD_RELEASE",
 ];
 
 module.exports = {

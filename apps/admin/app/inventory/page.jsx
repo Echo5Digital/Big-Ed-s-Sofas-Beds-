@@ -3,7 +3,16 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeftRight, ClipboardCheck, PackageSearch, PackagePlus, Search, SlidersHorizontal, TrendingUp } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ClipboardCheck,
+  PackageSearch,
+  PackagePlus,
+  Search,
+  SlidersHorizontal,
+  Truck,
+  TrendingUp,
+} from "lucide-react";
 import RequireAuth from "@/components/layout/RequireAuth";
 import PageHeader from "@/components/ui/PageHeader";
 import DataTable from "@/components/ui/DataTable";
@@ -200,6 +209,10 @@ function TransferModal({ open, onClose, balance, locations, onDone }) {
         <p className="text-sm text-brand-charcoal/60">
           From {balance.locationName}. Available to sell: {balance.availableToSell}.
         </p>
+        <p className="text-xs text-brand-charcoal/50">
+          Stock leaves {balance.locationName} immediately but won&apos;t count as available at the destination until
+          the transfer is marked received — see Inventory → In-Transit Transfers.
+        </p>
 
         <div className="flex flex-col gap-1.5">
           <label className="text-sm font-medium text-brand-charcoal">Destination location</label>
@@ -254,6 +267,106 @@ function TransferModal({ open, onClose, balance, locations, onDone }) {
   );
 }
 
+function FloorHoldModal({ open, onClose, balance, onDone }) {
+  const [action, setAction] = useState("HOLD");
+  const [quantity, setQuantity] = useState("");
+  const [reasonCode, setReasonCode] = useState("");
+  const [error, setError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  function resetForm() {
+    setAction("HOLD");
+    setQuantity("");
+    setReasonCode("");
+    setError(null);
+  }
+
+  function handleClose() {
+    resetForm();
+    onClose();
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await api.post("/inventory/floor-hold", {
+        variantId: balance.variantId,
+        locationId: balance.locationId,
+        action,
+        quantity: Number(quantity),
+        reasonCode,
+      });
+      resetForm();
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Failed to update floor hold.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (!balance) return null;
+
+  return (
+    <Modal open={open} onClose={handleClose} title={`Floor Hold — ${balance.sku}`}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <p className="text-sm text-brand-charcoal/60">
+          At {balance.locationName}. Available to sell: {balance.availableToSell}. Currently floor-held:{" "}
+          {balance.floorHold}.
+        </p>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium text-brand-charcoal">Action</label>
+          <select
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+            className="rounded-lg border border-black/15 px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+          >
+            <option value="HOLD">Hold for showroom display</option>
+            <option value="RELEASE">Release back to sellable stock</option>
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium text-brand-charcoal">Quantity</label>
+          <input
+            type="number"
+            min="1"
+            required
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+            className="rounded-lg border border-black/15 px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium text-brand-charcoal">Reason code</label>
+          <input
+            required
+            placeholder="e.g. showroom_floor_model"
+            value={reasonCode}
+            onChange={(e) => setReasonCode(e.target.value)}
+            className="rounded-lg border border-black/15 px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+          />
+        </div>
+
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+        <div className="flex gap-3">
+          <Button type="submit" disabled={submitting}>
+            {submitting ? "Saving…" : action === "HOLD" ? "Hold" : "Release"}
+          </Button>
+          <Button type="button" variant="outline" onClick={handleClose}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function InventoryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -283,6 +396,7 @@ function InventoryContent() {
   const [error, setError] = useState(null);
   const [adjustTarget, setAdjustTarget] = useState(null);
   const [transferTarget, setTransferTarget] = useState(null);
+  const [floorHoldTarget, setFloorHoldTarget] = useState(null);
   // Set to the grouped product row while its location picker is open; cleared
   // once a location is chosen (which then opens the real Adjust/Transfer
   // modal above) or the picker is dismissed.
@@ -539,9 +653,19 @@ function InventoryContent() {
     setPickingLocationFor(product);
   }, []);
 
+  const openFloorHold = useCallback((product) => {
+    if (product.locationBalances.length === 1) {
+      setFloorHoldTarget(product.locationBalances[0]);
+      return;
+    }
+    setPickerAction("floorHold");
+    setPickingLocationFor(product);
+  }, []);
+
   function handleLocationPicked(locationBalance) {
     if (pickerAction === "adjust") setAdjustTarget(locationBalance);
     if (pickerAction === "transfer") setTransferTarget(locationBalance);
+    if (pickerAction === "floorHold") setFloorHoldTarget(locationBalance);
     setPickingLocationFor(null);
     setPickerAction(null);
   }
@@ -601,6 +725,14 @@ function InventoryContent() {
               <ArrowLeftRight className="size-3.5" aria-hidden="true" />
               Transfer
             </button>
+            <button
+              type="button"
+              onClick={() => openFloorHold(r)}
+              className="inline-flex min-h-9 items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold hover:bg-gray-50"
+            >
+              <PackageSearch className="size-3.5" aria-hidden="true" />
+              Floor Hold
+            </button>
           </div>
         ),
       },
@@ -614,9 +746,19 @@ function InventoryContent() {
           const lb = r.locationBalances.find((b) => b.locationId === location.id);
           if (!lb) return "—";
           return (
-            <Badge tone={lb.availableToSell === 0 ? "danger" : lb.availableToSell <= 2 ? "warning" : "success"}>
-              {lb.availableToSell}
-            </Badge>
+            <div className="flex items-center gap-1.5">
+              <Badge tone={lb.availableToSell === 0 ? "danger" : lb.availableToSell <= 2 ? "warning" : "success"}>
+                {lb.availableToSell}
+              </Badge>
+              {lb.floorHold > 0 && (
+                <span
+                  title={`${lb.floorHold} unit${lb.floorHold === 1 ? "" : "s"} held for showroom display`}
+                  className="text-xs text-brand-charcoal/50"
+                >
+                  +{lb.floorHold} floor
+                </span>
+              )}
+            </div>
           );
         },
       })),
@@ -633,6 +775,7 @@ function InventoryContent() {
       selectedVariantIds,
       openAdjust,
       openTransfer,
+      openFloorHold,
       toggleSelected,
       toggleSelectAllVisible,
     ]
@@ -677,6 +820,13 @@ function InventoryContent() {
             >
               <PackageSearch className="size-4" aria-hidden="true" />
               Quarantine
+            </Link>
+            <Link
+              href="/inventory/transfers"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-black/15 px-3 py-1.5 text-sm font-semibold hover:bg-gray-50"
+            >
+              <Truck className="size-4" aria-hidden="true" />
+              In-Transit Transfers
             </Link>
             <label className="flex min-h-9 items-center gap-2 py-1.5 text-sm font-medium text-brand-charcoal">
               <input
@@ -785,7 +935,13 @@ function InventoryContent() {
 
       <LocationPickerModal
         open={Boolean(pickingLocationFor)}
-        title={pickerAction === "transfer" ? "Transfer Stock — choose location" : "Adjust Stock — choose location"}
+        title={
+          pickerAction === "transfer"
+            ? "Transfer Stock — choose location"
+            : pickerAction === "floorHold"
+              ? "Floor Hold — choose location"
+              : "Adjust Stock — choose location"
+        }
         product={pickingLocationFor}
         locationBalances={pickingLocationFor?.locationBalances ?? []}
         onClose={() => {
@@ -810,6 +966,15 @@ function InventoryContent() {
         onClose={() => setTransferTarget(null)}
         onDone={() => {
           setTransferTarget(null);
+          load();
+        }}
+      />
+      <FloorHoldModal
+        open={Boolean(floorHoldTarget)}
+        balance={floorHoldTarget}
+        onClose={() => setFloorHoldTarget(null)}
+        onDone={() => {
+          setFloorHoldTarget(null);
           load();
         }}
       />

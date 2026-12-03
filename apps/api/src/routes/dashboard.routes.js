@@ -49,20 +49,20 @@ router.get(
           p.name AS "productName",
           v.name AS "variantName",
           l.name AS "locationName",
-          GREATEST(sb."onHand" - sb.reserved - sb.quarantined, 0) AS "availableToSell",
+          GREATEST(sb."onHand" - sb.reserved - sb.quarantined - sb."floorHold", 0) AS "availableToSell",
           sb.reserved AS reserved
         FROM "StockBalance" sb
         JOIN "Variant" v ON v.id = sb."variantId"
         JOIN "Product" p ON p.id = v."productId"
         JOIN "Location" l ON l.id = sb."locationId"
-        WHERE GREATEST(sb."onHand" - sb.reserved - sb.quarantined, 0) <= ${LOW_STOCK_THRESHOLD}
+        WHERE GREATEST(sb."onHand" - sb.reserved - sb.quarantined - sb."floorHold", 0) <= ${LOW_STOCK_THRESHOLD}
         ORDER BY "availableToSell" ASC
         LIMIT 10
       `,
       prisma.$queryRaw`
         SELECT COUNT(*)::int AS count
         FROM "StockBalance" sb
-        WHERE GREATEST(sb."onHand" - sb.reserved - sb.quarantined, 0) <= ${LOW_STOCK_THRESHOLD}
+        WHERE GREATEST(sb."onHand" - sb.reserved - sb.quarantined - sb."floorHold", 0) <= ${LOW_STOCK_THRESHOLD}
       `,
       prisma.pOLine.findMany({
         where: { purchaseOrder: { status: { in: ["SENT_TO_VENDOR", "PARTIALLY_RECEIVED"] } } },

@@ -30,7 +30,7 @@ async function getOrCreateBalance(tx, variantId, locationId) {
 }
 
 function availableToSell(balance) {
-  return balance.onHand - balance.reserved - balance.quarantined;
+  return balance.onHand - balance.reserved - balance.quarantined - (balance.floorHold ?? 0);
 }
 
 async function adjustStock({ variantId, locationId, type, quantity, reasonCode, performedById }) {
@@ -143,7 +143,83 @@ async function quarantineStock({ variantId, locationId, quantity, reasonCode, re
   });
 }
 
-async function transferStock({ variantId, fromLocationId, toLocationId, quantity, notes, performedById }) {
+// Holds a quantity back from sale for showroom display (e.g. the one floor
+// model) — distinct from quarantine: the unit is in perfectly sellable
+// condition, it's just not released for sale yet. Requires it currently be
+// available to sell (can't floor-hold a unit that's already reserved/
+// quarantined/held), same guard reserveStock/transferStock use.
+async function holdForFloorDisplay({ variantId, locationId, quantity, reasonCode, performedById }) {
+  return prisma.$transaction(async (tx) => {
+    const balance = await getOrCreateBalance(tx, variantId, locationId);
+
+    if (availableToSell(balance) < quantity) {
+      throw new ConflictError("Insufficient stock available to floor-hold", {
+        availableToSell: availableToSell(balance),
+        requested: quantity,
+      });
+    }
+
+    await tx.stockBalance.update({
+      where: { id: balance.id },
+      data: { floorHold: { increment: quantity } },
+    });
+
+    return tx.stockMovement.create({
+      data: {
+        variantId,
+        locationId,
+        type: "FLOOR_HOLD",
+        quantity,
+        reasonCode,
+        referenceType: "ManualFloorHold",
+        performedById,
+      },
+    });
+  });
+}
+
+// Releases a previously floor-held quantity back to general sellable stock.
+async function releaseFloorHold({ variantId, locationId, quantity, reasonCode, performedById }) {
+  return prisma.$transaction(async (tx) => {
+    const balance = await getOrCreateBalance(tx, variantId, locationId);
+
+    if (balance.floorHold < quantity) {
+      throw new ConflictError("Floor-held quantity is less than the requested release", {
+        floorHold: balance.floorHold,
+        requested: quantity,
+      });
+    }
+
+    await tx.stockBalance.update({
+      where: { id: balance.id },
+      data: { floorHold: { decrement: quantity } },
+    });
+
+    return tx.stockMovement.create({
+      data: {
+        variantId,
+        locationId,
+        type: "FLOOR_HOLD_RELEASE",
+        quantity,
+        reasonCode,
+        referenceType: "ManualFloorHold",
+        performedById,
+      },
+    });
+  });
+}
+
+// Starts a transfer: decrements the source location's onHand immediately
+// (the stock has physically left) and creates the Transfer as IN_TRANSIT —
+// it does NOT touch the destination's onHand yet. This is the real "in
+// transit" state the schema's TransferStatus enum already defined but no
+// code path ever used (transferStock used to move stock between locations
+// instantly in one step, which is correct for an instant same-building
+// adjustment but not for a transfer that actually takes travel time, during
+// which the quantity is truly nowhere's available-to-sell count — not the
+// source's, not yet the destination's). completeTransfer below is the
+// second step that lands it at the destination.
+async function initiateTransfer({ variantId, fromLocationId, toLocationId, quantity, notes, performedById }) {
   if (fromLocationId === toLocationId) {
     throw new ConflictError("Source and destination locations must differ");
   }
@@ -158,15 +234,9 @@ async function transferStock({ variantId, fromLocationId, toLocationId, quantity
       });
     }
 
-    const toBalance = await getOrCreateBalance(tx, variantId, toLocationId);
-
     await tx.stockBalance.update({
       where: { id: fromBalance.id },
       data: { onHand: { decrement: quantity } },
-    });
-    await tx.stockBalance.update({
-      where: { id: toBalance.id },
-      data: { onHand: { increment: quantity } },
     });
 
     const transfer = await tx.transfer.create({
@@ -175,39 +245,27 @@ async function transferStock({ variantId, fromLocationId, toLocationId, quantity
         fromLocationId,
         toLocationId,
         quantity,
-        status: "COMPLETED",
+        status: "IN_TRANSIT",
         notes,
-        completedAt: new Date(),
       },
     });
 
-    await tx.stockMovement.createMany({
-      data: [
-        {
-          variantId,
-          locationId: fromLocationId,
-          type: "TRANSFER_OUT",
-          quantity,
-          referenceType: "Transfer",
-          referenceId: transfer.id,
-          performedById,
-        },
-        {
-          variantId,
-          locationId: toLocationId,
-          type: "TRANSFER_IN",
-          quantity,
-          referenceType: "Transfer",
-          referenceId: transfer.id,
-          performedById,
-        },
-      ],
+    await tx.stockMovement.create({
+      data: {
+        variantId,
+        locationId: fromLocationId,
+        type: "TRANSFER_OUT",
+        quantity,
+        referenceType: "Transfer",
+        referenceId: transfer.id,
+        performedById,
+      },
     });
 
     await tx.auditLog.create({
       data: {
         userId: performedById,
-        action: "inventory.transfer",
+        action: "inventory.transfer.initiate",
         entityType: "Transfer",
         entityId: transfer.id,
         metadata: { variantId, fromLocationId, toLocationId, quantity },
@@ -215,6 +273,111 @@ async function transferStock({ variantId, fromLocationId, toLocationId, quantity
     });
 
     return transfer;
+  });
+}
+
+// Lands an IN_TRANSIT transfer at its destination: increments the
+// destination's onHand and marks the transfer COMPLETED. The source side
+// was already decremented at initiateTransfer time, so this never touches
+// the source balance.
+async function completeTransfer({ transferId, performedById }) {
+  return prisma.$transaction(async (tx) => {
+    const transfer = await tx.transfer.findUnique({ where: { id: transferId } });
+    if (!transfer) throw new NotFoundError("Transfer not found");
+    if (transfer.status !== "IN_TRANSIT") {
+      throw new ConflictError(`Cannot complete a transfer in status ${transfer.status}`);
+    }
+
+    const toBalance = await getOrCreateBalance(tx, transfer.variantId, transfer.toLocationId);
+    await tx.stockBalance.update({
+      where: { id: toBalance.id },
+      data: { onHand: { increment: transfer.quantity } },
+    });
+
+    const updated = await tx.transfer.update({
+      where: { id: transfer.id },
+      data: { status: "COMPLETED", completedAt: new Date() },
+    });
+
+    await tx.stockMovement.create({
+      data: {
+        variantId: transfer.variantId,
+        locationId: transfer.toLocationId,
+        type: "TRANSFER_IN",
+        quantity: transfer.quantity,
+        referenceType: "Transfer",
+        referenceId: transfer.id,
+        performedById,
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId: performedById,
+        action: "inventory.transfer.complete",
+        entityType: "Transfer",
+        entityId: transfer.id,
+        metadata: {
+          variantId: transfer.variantId,
+          fromLocationId: transfer.fromLocationId,
+          toLocationId: transfer.toLocationId,
+          quantity: transfer.quantity,
+        },
+      },
+    });
+
+    return updated;
+  });
+}
+
+// Cancels an IN_TRANSIT transfer and restores the source location's onHand
+// — e.g. the shipment never left, or was recalled before arrival. A
+// COMPLETED transfer can't be canceled this way (its stock already landed
+// at the destination — a wrong completion is a correction via the normal
+// transfer/adjust tools, not a cancel).
+async function cancelTransfer({ transferId, performedById }) {
+  return prisma.$transaction(async (tx) => {
+    const transfer = await tx.transfer.findUnique({ where: { id: transferId } });
+    if (!transfer) throw new NotFoundError("Transfer not found");
+    if (transfer.status !== "IN_TRANSIT") {
+      throw new ConflictError(`Cannot cancel a transfer in status ${transfer.status}`);
+    }
+
+    const fromBalance = await getOrCreateBalance(tx, transfer.variantId, transfer.fromLocationId);
+    await tx.stockBalance.update({
+      where: { id: fromBalance.id },
+      data: { onHand: { increment: transfer.quantity } },
+    });
+
+    const updated = await tx.transfer.update({
+      where: { id: transfer.id },
+      data: { status: "CANCELED" },
+    });
+
+    await tx.stockMovement.create({
+      data: {
+        variantId: transfer.variantId,
+        locationId: transfer.fromLocationId,
+        type: "ADJUSTMENT_INCREASE",
+        quantity: transfer.quantity,
+        reasonCode: "transfer_canceled",
+        referenceType: "Transfer",
+        referenceId: transfer.id,
+        performedById,
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId: performedById,
+        action: "inventory.transfer.cancel",
+        entityType: "Transfer",
+        entityId: transfer.id,
+        metadata: { variantId: transfer.variantId, fromLocationId: transfer.fromLocationId, quantity: transfer.quantity },
+      },
+    });
+
+    return updated;
   });
 }
 
@@ -443,7 +606,11 @@ module.exports = {
   adjustStock,
   restockFromReturn,
   quarantineStock,
-  transferStock,
+  holdForFloorDisplay,
+  releaseFloorHold,
+  initiateTransfer,
+  completeTransfer,
+  cancelTransfer,
   reserveStock,
   releaseReservation,
   convertReservationToSale,

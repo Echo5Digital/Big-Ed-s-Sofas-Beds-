@@ -433,6 +433,18 @@ const stockTransferSchema = z.object({
   notes: z.string().max(500).optional().nullable(),
 });
 
+// POST /inventory/floor-hold — action: "HOLD" moves quantity out of
+// available-to-sell for showroom display; "RELEASE" returns it to general
+// sellable stock. One endpoint with a direction flag, same convention as
+// stockAdjustSchema's ADJUSTMENT_INCREASE/DECREASE pair.
+const floorHoldSchema = z.object({
+  variantId: z.string().uuid(),
+  locationId: z.string().uuid(),
+  action: z.enum(["HOLD", "RELEASE"]),
+  quantity: z.number().int().positive(),
+  reasonCode: z.string().min(1).max(120),
+});
+
 const countCreateSchema = z.object({
   locationId: z.string().uuid(),
   notes: z.string().max(500).optional().nullable(),
@@ -891,6 +903,7 @@ module.exports = {
   returnMessageCreateSchema,
   stockAdjustSchema,
   stockTransferSchema,
+  floorHoldSchema,
   countCreateSchema,
   countSubmitSchema,
   countApproveSchema,

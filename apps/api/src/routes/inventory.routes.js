@@ -3,6 +3,7 @@ const { prisma, Prisma } = require("@big-eds/database");
 const {
   stockAdjustSchema,
   stockTransferSchema,
+  floorHoldSchema,
   countCreateSchema,
   countSubmitSchema,
   countApproveSchema,
@@ -60,7 +61,9 @@ router.get(
       conditions.push(Prisma.sql`(v.sku ILIKE ${likeQuery} ESCAPE '\\' OR p.name ILIKE ${likeQuery} ESCAPE '\\')`);
     }
     if (lowStockOnly === "true") {
-      conditions.push(Prisma.sql`GREATEST(sb."onHand" - sb.reserved - sb.quarantined, 0) <= ${LOW_STOCK_THRESHOLD}`);
+      conditions.push(
+        Prisma.sql`GREATEST(sb."onHand" - sb.reserved - sb.quarantined - sb."floorHold", 0) <= ${LOW_STOCK_THRESHOLD}`
+      );
     }
     const whereClause = conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
 
@@ -85,7 +88,8 @@ router.get(
         sb."onHand" AS "onHand",
         sb.reserved AS reserved,
         sb.quarantined AS quarantined,
-        GREATEST(sb."onHand" - sb.reserved - sb.quarantined, 0) AS "availableToSell",
+        sb."floorHold" AS "floorHold",
+        GREATEST(sb."onHand" - sb.reserved - sb.quarantined - sb."floorHold", 0) AS "availableToSell",
         sb."updatedAt" AS "updatedAt"
       FROM "StockBalance" sb
       JOIN "Variant" v ON v.id = sb."variantId"
@@ -110,6 +114,7 @@ router.get(
       onHand: b.onHand,
       reserved: b.reserved,
       quarantined: b.quarantined,
+      floorHold: b.floorHold,
       availableToSell: b.availableToSell,
       // Suggestion only — tops back up to 2x the low-stock threshold. A
       // manager must still review and approve any PO created from this
@@ -165,11 +170,68 @@ router.post(
   requirePermission("inventory:adjust"),
   validateBody(stockTransferSchema),
   asyncHandler(async (req, res) => {
-    const transfer = await inventoryService.transferStock({
+    const transfer = await inventoryService.initiateTransfer({
       ...req.body,
       performedById: req.user.id,
     });
     res.status(201).json({ transfer });
+  })
+);
+
+router.get(
+  "/transfers",
+  requirePermission("inventory:read"),
+  asyncHandler(async (req, res) => {
+    const { status } = req.query;
+    const transfers = await prisma.transfer.findMany({
+      where: status ? { status: String(status) } : undefined,
+      include: {
+        variant: { select: { sku: true, name: true, product: { select: { name: true } } } },
+        fromLocation: { select: { name: true } },
+        toLocation: { select: { name: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
+    res.json({ transfers });
+  })
+);
+
+router.post(
+  "/transfers/:id/complete",
+  requirePermission("inventory:adjust"),
+  asyncHandler(async (req, res) => {
+    const transfer = await inventoryService.completeTransfer({
+      transferId: req.params.id,
+      performedById: req.user.id,
+    });
+    res.json({ transfer });
+  })
+);
+
+router.post(
+  "/transfers/:id/cancel",
+  requirePermission("inventory:adjust"),
+  asyncHandler(async (req, res) => {
+    const transfer = await inventoryService.cancelTransfer({
+      transferId: req.params.id,
+      performedById: req.user.id,
+    });
+    res.json({ transfer });
+  })
+);
+
+router.post(
+  "/floor-hold",
+  requirePermission("inventory:adjust"),
+  validateBody(floorHoldSchema),
+  asyncHandler(async (req, res) => {
+    const { action, ...rest } = req.body;
+    const movement =
+      action === "HOLD"
+        ? await inventoryService.holdForFloorDisplay({ ...rest, performedById: req.user.id })
+        : await inventoryService.releaseFloorHold({ ...rest, performedById: req.user.id });
+    res.status(201).json({ movement });
   })
 );
 

@@ -511,6 +511,12 @@ model StockBalance {
   onHand      Int      @default(0) // physical units present at location
   reserved    Int      @default(0) // active (non-expired) reservations
   quarantined Int      @default(0) // damaged / unsellable, excluded from ATS
+  // Showroom display units deliberately held back from sale (e.g. the one
+  // floor model) — excluded from available-to-sell exactly like quarantined,
+  // but distinct from it: a floor-hold unit is fully sellable condition-wise,
+  // it's just not released for sale yet. See inventory.service.js's
+  // holdForFloorDisplay/releaseFloorHold.
+  floorHold   Int      @default(0)
   updatedAt   DateTime @updatedAt
 
   @@unique([variantId, locationId])
@@ -536,6 +542,10 @@ enum StockMovementType {
   RETURN_TO_VENDOR
   WRITE_OFF
   CLEARANCE_RELEASE
+  // Floor/display hold (see StockBalance.floorHold) — holding a unit back
+  // from sale for showroom display, and releasing it back to sellable stock.
+  FLOOR_HOLD
+  FLOOR_HOLD_RELEASE
 }
 
 // Append-only, immutable ledger. Never updated or deleted — corrections are

@@ -55,7 +55,7 @@ async function getLowStockCount() {
   const rows = await prisma.$queryRaw`
     SELECT COUNT(*)::int AS count
     FROM "StockBalance" sb
-    WHERE GREATEST(sb."onHand" - sb.reserved - sb.quarantined, 0) <= 2
+    WHERE GREATEST(sb."onHand" - sb.reserved - sb.quarantined - sb."floorHold", 0) <= 2
   `;
   return rows[0]?.count ?? 0;
 }

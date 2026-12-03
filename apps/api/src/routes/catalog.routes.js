@@ -321,7 +321,10 @@ function computeAvailability(variant) {
     onHand: sb.onHand,
     reserved: sb.reserved,
     quarantined: sb.quarantined,
-    availableToSell: Math.max(0, sb.onHand - sb.reserved - sb.quarantined),
+    // Floor-held units are excluded from the public storefront's available
+    // count exactly like quarantined/reserved — a unit staff deliberately
+    // held back for showroom display must never show as purchasable online.
+    availableToSell: Math.max(0, sb.onHand - sb.reserved - sb.quarantined - sb.floorHold),
   }));
   const totalAvailable = byLocation.reduce((sum, l) => sum + l.availableToSell, 0);
   return { byLocation, totalAvailable };
