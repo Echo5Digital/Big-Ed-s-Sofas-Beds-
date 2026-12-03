@@ -31,6 +31,7 @@ import { topLevelCategorySlugFor, expandSlugWithChildren, effectiveSubcategorySl
 import { roomAwarePairingsFor } from "@/lib/categoryPairings";
 import { ApiClientError } from "@/lib/api/client";
 import { getSiteUrl } from "@/lib/siteUrl";
+import { buildOrganizationNode } from "@/lib/structuredData";
 
 // Matches the trust-badge strip pattern on the reference sites (free
 // delivery / easy returns / warranty) — informational only, not a new
@@ -185,6 +186,7 @@ function ProductJsonLd({ product, siteUrl }) {
           price: (defaultVariant.priceCents / 100).toFixed(2),
           availability:
             totalAvailable > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          seller: buildOrganizationNode(siteUrl),
         }
       : undefined,
   };

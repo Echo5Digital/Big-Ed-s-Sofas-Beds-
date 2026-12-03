@@ -6,6 +6,6 @@
 // small, UI-only constant doesn't warrant on its own).
 export const storeInfo = {
   name: "Big Ed's Sofas & Beds",
-  phone: "(863) 555-0123",
+  phone: "(832) 960-7923",
   address: "17535 Tomball Pkwy, Houston, TX 77064",
 };

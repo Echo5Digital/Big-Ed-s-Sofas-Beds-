@@ -12,12 +12,12 @@ export const siteConfig = {
     height: 1024,
     alt: "Big Ed's Sofas & Beds — Comfort for a Better Tomorrow",
   },
-  phone: "(863) 555-0123",
-  phoneHref: "tel:+18635550123",
-  // Same placeholder number as phone/phoneHref above — no separate WhatsApp
-  // Business number has been supplied yet. wa.me requires digits only (no
-  // "+", spaces, or punctuation).
-  whatsappHref: "https://wa.me/18635550123",
+  phone: "(832) 960-7923",
+  phoneHref: "tel:+18329607923",
+  // Same number as phone/phoneHref above — no separate WhatsApp Business
+  // number has been supplied yet. wa.me requires digits only (no "+",
+  // spaces, or punctuation).
+  whatsappHref: "https://wa.me/18329607923",
   hours: [
     { days: "Mon – Sat", time: "9AM – 7PM" },
     { days: "Sunday", time: "11AM – 5PM" },

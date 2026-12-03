@@ -8,6 +8,7 @@ import FloatingContactButtons from "@/components/layout/FloatingContactButtons";
 import { getCategories } from "@/lib/api/catalog";
 import { getSiteUrl } from "@/lib/siteUrl";
 import { siteConfig } from "@/lib/mock-data/site-config";
+import { buildOrganizationNode, getStorePhone } from "@/lib/structuredData";
 
 const fredoka = Fredoka({
   variable: "--font-fredoka",
@@ -54,21 +55,24 @@ export const metadata = {
 };
 
 // Organization + WebSite JSON-LD, site-wide (every page inherits it via the
-// root layout). Phone/email are deliberately omitted — see site-config.js's
-// header: every contact value currently in siteConfig is placeholder/demo
-// data, not a client-verified real number or address, so emitting it as
-// structured data would publish an incorrect ContactPoint to search engines.
+// root layout). The phone comes from siteConfig.phoneHref (E.164, e.g.
+// "+18329607923") via lib/structuredData.js so it stays in sync with the
+// visible number. Email is still omitted — no client-verified address has
+// been supplied.
 function OrganizationJsonLd() {
   const siteUrl = getSiteUrl();
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Organization",
-        "@id": `${siteUrl}/#organization`,
-        name: `${siteConfig.brandName} ${siteConfig.brandSubtitle}`,
-        url: siteUrl,
+        ...buildOrganizationNode(siteUrl),
         logo: `${siteUrl}${siteConfig.logo.src}`,
+        contactPoint: {
+          "@type": "ContactPoint",
+          telephone: getStorePhone(),
+          contactType: "customer service",
+          areaServed: "US",
+        },
       },
       {
         "@type": "WebSite",

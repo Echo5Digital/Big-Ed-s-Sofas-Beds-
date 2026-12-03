@@ -5,6 +5,7 @@ import { Calendar, Clock, ArrowLeft } from "lucide-react";
 import Container from "@/components/ui/Container";
 import { blogPosts } from "@/lib/mock-data/blog";
 import { getSiteUrl } from "@/lib/siteUrl";
+import { buildOrganizationNode } from "@/lib/structuredData";
 
 export function generateStaticParams() {
   return blogPosts.map((post) => ({ slug: post.slug }));
@@ -32,6 +33,7 @@ function ArticleJsonLd({ post, siteUrl }) {
     image: post.image ? `${siteUrl}${post.image}` : undefined,
     datePublished: post.date,
     url: `${siteUrl}/blog/${post.slug}`,
+    publisher: buildOrganizationNode(siteUrl),
   };
 
   return (
