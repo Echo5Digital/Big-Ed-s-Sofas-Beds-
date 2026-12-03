@@ -539,6 +539,20 @@ const goodsReceiptCreateSchema = z.object({
         // leaves it short (receivedQty < expectedQty). Omit/blank to leave
         // any prior note on the line untouched for this receipt round.
         pendingNote: z.string().max(500).optional().nullable(),
+        // Set only when the physical item scanned/received didn't match this
+        // PO line's expected SKU (vendor shipped the wrong variant) — the
+        // receipt still posts against the original poLineId, this just
+        // records what was actually found.
+        receivedSkuOverride: z.string().max(120).optional().nullable(),
+        // Cloudinary URLs documenting a discrepancy (damage, wrong SKU,
+        // shortage) — uploaded first via POST /catalog/admin/images, then
+        // the resulting URLs are attached here.
+        photoUrls: z.array(z.string().url()).max(10).optional(),
+        // Receiving more than a line's remaining expectedQty is rejected by
+        // default (see purchasing.service.js); setting this lets a caller
+        // with purchasing:approve explicitly accept the overage instead of
+        // being hard-blocked.
+        approveExcess: z.boolean().optional(),
       })
     )
     .min(1),

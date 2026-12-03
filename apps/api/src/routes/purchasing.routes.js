@@ -1,4 +1,5 @@
 const express = require("express");
+const multer = require("multer");
 const PDFDocument = require("pdfkit");
 const { prisma } = require("@big-eds/database");
 const {
@@ -12,8 +13,9 @@ const {
 const { asyncHandler } = require("../middleware/asyncHandler");
 const { validateBody } = require("../middleware/validate");
 const { requireAuth, requirePermission } = require("../middleware/auth");
-const { NotFoundError, ConflictError } = require("../lib/errors");
+const { NotFoundError, ConflictError, ValidationError } = require("../lib/errors");
 const { nextSequenceValue } = require("../lib/sequentialNumber");
+const cloudinary = require("../lib/cloudinary");
 const purchasingService = require("../services/purchasing.service");
 
 const router = express.Router();
@@ -83,6 +85,23 @@ function serializePO(po) {
       freightCents: l.freightCents,
       expectedDate: l.expectedDate,
       pendingNote: l.pendingNote,
+    })),
+    // Only populated when the caller's query included goodsReceipts (the
+    // single-PO GET below) — the list endpoint doesn't fetch this relation,
+    // so it stays undefined there rather than silently omitting real data.
+    goodsReceipts: po.goodsReceipts?.map((r) => ({
+      id: r.id,
+      notes: r.notes,
+      createdAt: r.createdAt,
+      lines: r.lines.map((l) => ({
+        id: l.id,
+        poLineId: l.poLineId,
+        acceptedQty: l.acceptedQty,
+        damagedQty: l.damagedQty,
+        differenceNotes: l.differenceNotes,
+        receivedSkuOverride: l.receivedSkuOverride,
+        photoUrls: l.photoUrls,
+      })),
     })),
     createdAt: po.createdAt,
     updatedAt: po.updatedAt,
@@ -417,6 +436,48 @@ router.get(
 
 // --- Receiving -----------------------------------------------------------
 
+// Separate from POST /catalog/admin/images (gated on catalog:write, which a
+// SALESMAN doing receiving doesn't hold): discrepancy photos are uploaded by
+// whoever can receive stock, not whoever can edit the live catalog. Same
+// memory-buffer-then-stream-to-Cloudinary approach as that endpoint, under
+// its own "receiving" folder.
+const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+const uploadReceivingPhoto = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024, files: 10 },
+  fileFilter: (req, file, cb) => {
+    if (!ALLOWED_PHOTO_TYPES.has(file.mimetype)) {
+      return cb(new ValidationError({ file: "Only JPEG, PNG, WebP, or GIF images are allowed" }));
+    }
+    cb(null, true);
+  },
+});
+
+function uploadReceivingPhotoToCloudinary(buffer) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder: "receiving", resource_type: "image" },
+      (err, result) => (err ? reject(err) : resolve(result))
+    );
+    stream.end(buffer);
+  });
+}
+
+router.post(
+  "/receiving-photos",
+  requirePermission("purchasing:receive"),
+  uploadReceivingPhoto.array("photos", 10),
+  asyncHandler(async (req, res) => {
+    const files = req.files || [];
+    if (files.length === 0) {
+      throw new ValidationError({ photos: "At least one photo file is required" });
+    }
+    const uploaded = await Promise.all(files.map((file) => uploadReceivingPhotoToCloudinary(file.buffer)));
+    res.status(201).json({ urls: uploaded.map((result) => result.secure_url) });
+  })
+);
+
 router.post(
   "/purchase-orders/:id/receive",
   requirePermission("purchasing:receive"),
@@ -428,6 +489,7 @@ router.post(
       notes: req.body.notes,
       lines: req.body.lines,
       receivedById: req.user.id,
+      canApproveExcess: req.user.permissions.has("purchasing:approve"),
     });
 
     res.status(201).json({ goodsReceipt: receipt });

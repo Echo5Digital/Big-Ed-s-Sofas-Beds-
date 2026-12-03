@@ -181,6 +181,98 @@ describe("purchasing.service — receivePurchaseOrder cost sync", () => {
       })
     ).rejects.toThrow(/would exceed the expected quantity/);
   });
+
+  it("still rejects an over-receive when approveExcess is set but the caller lacks canApproveExcess", async () => {
+    const po = await createSentPO(10000, 5);
+    const poLine = po.lines[0];
+
+    await expect(
+      purchasingService.receivePurchaseOrder({
+        purchaseOrderId: po.id,
+        locationId: location.id,
+        lines: [{ poLineId: poLine.id, acceptedQty: 6, approveExcess: true }],
+        receivedById: null,
+        canApproveExcess: false,
+      })
+    ).rejects.toThrow(/would exceed the expected quantity/);
+  });
+
+  it("allows an over-receive only when both approveExcess and canApproveExcess are true, and raises expectedQty to match", async () => {
+    const po = await createSentPO(10000, 5);
+    const poLine = po.lines[0];
+
+    await purchasingService.receivePurchaseOrder({
+      purchaseOrderId: po.id,
+      locationId: location.id,
+      lines: [{ poLineId: poLine.id, acceptedQty: 7, approveExcess: true }],
+      receivedById: null,
+      canApproveExcess: true,
+    });
+
+    const updated = await prisma.pOLine.findUnique({ where: { id: poLine.id } });
+    expect(updated.receivedQty).toBe(7);
+    expect(updated.expectedQty).toBe(7);
+
+    const auditEntry = await prisma.auditLog.findFirst({
+      where: { action: "inventory.receive", entityType: "GoodsReceipt" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(auditEntry).not.toBeNull();
+    expect(auditEntry.metadata.excessApprovedLines).toEqual([
+      { poLineId: poLine.id, previousExpectedQty: 5, newExpectedQty: 7 },
+    ]);
+  });
+
+  it("persists damagedQty, receivedSkuOverride, differenceNotes, and photoUrls on the ReceiptLine", async () => {
+    const po = await createSentPO(10000, 10);
+    const poLine = po.lines[0];
+
+    const receipt = await purchasingService.receivePurchaseOrder({
+      purchaseOrderId: po.id,
+      locationId: location.id,
+      lines: [
+        {
+          poLineId: poLine.id,
+          acceptedQty: 6,
+          damagedQty: 2,
+          differenceNotes: "2 units arrived with torn packaging",
+          receivedSkuOverride: "WRONG-SKU-123",
+          photoUrls: ["https://res.cloudinary.com/demo/image/upload/receiving/test.jpg"],
+        },
+      ],
+      receivedById: null,
+    });
+
+    const receiptLine = await prisma.receiptLine.findFirst({ where: { goodsReceiptId: receipt.id } });
+    expect(receiptLine.acceptedQty).toBe(6);
+    expect(receiptLine.damagedQty).toBe(2);
+    expect(receiptLine.differenceNotes).toBe("2 units arrived with torn packaging");
+    expect(receiptLine.receivedSkuOverride).toBe("WRONG-SKU-123");
+    expect(receiptLine.photoUrls).toEqual(["https://res.cloudinary.com/demo/image/upload/receiving/test.jpg"]);
+
+    const balance = await prisma.stockBalance.findUnique({
+      where: { variantId_locationId: { variantId: variant.id, locationId: location.id } },
+    });
+    expect(balance.quarantined).toBeGreaterThanOrEqual(2);
+  });
+
+  it("writes an AuditLog entry for every receipt, even without an excess approval", async () => {
+    const po = await createSentPO(10000, 3);
+    const poLine = po.lines[0];
+
+    const receipt = await purchasingService.receivePurchaseOrder({
+      purchaseOrderId: po.id,
+      locationId: location.id,
+      lines: [{ poLineId: poLine.id, acceptedQty: 3 }],
+      receivedById: null,
+    });
+
+    const auditEntry = await prisma.auditLog.findFirst({
+      where: { action: "inventory.receive", entityType: "GoodsReceipt", entityId: receipt.id },
+    });
+    expect(auditEntry).not.toBeNull();
+    expect(auditEntry.metadata.purchaseOrderId).toBe(po.id);
+  });
 });
 
 describe("purchasing.service — receivePurchaseOrder pendingNote", () => {

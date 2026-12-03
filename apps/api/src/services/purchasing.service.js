@@ -5,7 +5,14 @@ const { ConflictError, NotFoundError } = require("../lib/errors");
 // this transaction can be covered by a direct unit test (see
 // purchasing.service.test.js) the same way pos.service.js's business logic
 // is tested, rather than only reachable through a full HTTP request.
-async function receivePurchaseOrder({ purchaseOrderId, locationId, notes, lines, receivedById }) {
+//
+// canApproveExcess reflects whether the calling user holds purchasing:approve
+// (checked by the route, passed in rather than re-checked here) — a line
+// whose acceptedQty would push receivedQty past expectedQty is still
+// rejected outright unless that line also sets approveExcess AND the caller
+// has that permission, so a plain purchasing:receive user can never push an
+// over-receive through even by guessing the flag.
+async function receivePurchaseOrder({ purchaseOrderId, locationId, notes, lines, receivedById, canApproveExcess = false }) {
   const po = await prisma.purchaseOrder.findUnique({
     where: { id: purchaseOrderId },
     include: { lines: true },
@@ -37,22 +44,36 @@ async function receivePurchaseOrder({ purchaseOrderId, locationId, notes, lines,
               acceptedQty: l.acceptedQty,
               damagedQty: l.damagedQty ?? 0,
               differenceNotes: l.differenceNotes,
+              receivedSkuOverride: l.receivedSkuOverride || null,
+              photoUrls: l.photoUrls ?? [],
             })),
           },
         },
         include: { lines: true },
       });
 
+      const excessApprovedLines = [];
       for (const receiptLine of lines) {
         const poLine = po.lines.find((l) => l.id === receiptLine.poLineId);
         if (!poLine) continue;
 
         const newReceivedQty = poLine.receivedQty + receiptLine.acceptedQty;
         if (newReceivedQty > poLine.expectedQty) {
-          throw new ConflictError(
-            `Receiving ${receiptLine.acceptedQty} units for SKU ${poLine.skuSnapshot} would exceed the expected quantity`,
-            { expectedQty: poLine.expectedQty, alreadyReceived: poLine.receivedQty }
-          );
+          if (!receiptLine.approveExcess || !canApproveExcess) {
+            throw new ConflictError(
+              `Receiving ${receiptLine.acceptedQty} units for SKU ${poLine.skuSnapshot} would exceed the expected quantity`,
+              { expectedQty: poLine.expectedQty, alreadyReceived: poLine.receivedQty }
+            );
+          }
+          // Approved overage: the line's expectedQty is raised to match what
+          // was actually accepted, rather than leaving receivedQty > expectedQty
+          // (which would make every other "outstanding"/"fully received"
+          // computation in this codebase — e.g. PO status below, the admin
+          // receive form's remaining-qty math — read as a negative or
+          // nonsensical remainder).
+          excessApprovedLines.push({ poLineId: poLine.id, previousExpectedQty: poLine.expectedQty, newExpectedQty: newReceivedQty });
+          await tx.pOLine.update({ where: { id: poLine.id }, data: { expectedQty: newReceivedQty } });
+          poLine.expectedQty = newReceivedQty;
         }
 
         // A line left short (receivedQty < expectedQty) keeps whatever
@@ -132,6 +153,26 @@ async function receivePurchaseOrder({ purchaseOrderId, locationId, notes, lines,
       await tx.purchaseOrder.update({
         where: { id: po.id },
         data: { status: fullyReceived ? "RECEIVED" : anyReceived ? "PARTIALLY_RECEIVED" : po.status },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: receivedById,
+          action: "inventory.receive",
+          entityType: "GoodsReceipt",
+          entityId: createdReceipt.id,
+          metadata: {
+            purchaseOrderId: po.id,
+            locationId,
+            lines: lines.map((l) => ({
+              poLineId: l.poLineId,
+              acceptedQty: l.acceptedQty,
+              damagedQty: l.damagedQty ?? 0,
+              receivedSkuOverride: l.receivedSkuOverride || undefined,
+            })),
+            excessApprovedLines: excessApprovedLines.length ? excessApprovedLines : undefined,
+          },
+        },
       });
 
       return createdReceipt;

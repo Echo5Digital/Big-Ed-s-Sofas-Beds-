@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Download } from "lucide-react";
+import { Download, Camera, X } from "lucide-react";
 import RequireAuth from "@/components/layout/RequireAuth";
 import PageHeader from "@/components/ui/PageHeader";
 import Card from "@/components/ui/Card";
@@ -11,6 +11,7 @@ import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
 import DataTable from "@/components/ui/DataTable";
 import { api, ApiClientError } from "@/lib/api/client";
+import { compressImages } from "@/lib/compressImage";
 import { formatCentsAsCurrency } from "@/lib/formatCurrency";
 import { useAuth } from "@/lib/hooks/useAuth";
 
@@ -30,24 +31,196 @@ const STATUS_TONE = {
 // might still change before approval.
 const DOWNLOADABLE_STATUSES = new Set(["APPROVED", "SENT_TO_VENDOR", "PARTIALLY_RECEIVED", "RECEIVED"]);
 
-function ReceiveModal({ open, onClose, po, onDone }) {
+function ReceiveModal({ open, onClose, po, onDone, canApproveExcess }) {
   if (!po) return null;
 
   return (
     <Modal open={open} onClose={onClose} title={`Receive Stock — ${po.poNumber}`}>
-      <ReceiveForm key={po.id} po={po} onClose={onClose} onDone={onDone} />
+      <ReceiveForm key={po.id} po={po} onClose={onClose} onDone={onDone} canApproveExcess={canApproveExcess} />
     </Modal>
   );
 }
 
-function ReceiveForm({ po, onClose, onDone }) {
+function emptyLineState() {
+  return { acceptedQty: "", damagedQty: "", pendingNote: "", differenceNotes: "", receivedSkuOverride: "", photoUrls: [], approveExcess: false };
+}
+
+function ReceiveLineRow({ line, state, onChange, canApproveExcess }) {
+  const remaining = line.expectedQty - line.receivedQty;
+  const acceptedQty = Number(state.acceptedQty || 0);
+  const damagedQty = Number(state.damagedQty || 0);
+  const totalThisReceipt = acceptedQty + damagedQty;
+  const willBeShort = totalThisReceipt > 0 && totalThisReceipt < remaining;
+  const isExcess = totalThisReceipt > remaining;
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState(null);
+
+  function patch(fields) {
+    onChange(line.id, { ...state, ...fields });
+  }
+
+  async function handlePhotoChange(e) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const compressed = await compressImages(files);
+      const formData = new FormData();
+      compressed.forEach((file) => formData.append("photos", file));
+      const data = await api.upload("/purchasing/receiving-photos", formData);
+      patch({ photoUrls: [...state.photoUrls, ...data.urls] });
+    } catch (err) {
+      setUploadError(err instanceof ApiClientError ? err.message : "Photo upload failed.");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  }
+
+  function removePhoto(url) {
+    patch({ photoUrls: state.photoUrls.filter((u) => u !== url) });
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-black/10 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-brand-charcoal">{line.skuSnapshot}</p>
+          <p className="text-xs text-brand-charcoal/50">
+            {line.receivedQty} of {line.expectedQty} received
+          </p>
+          {line.pendingNote && (
+            <p className="mt-1 text-xs text-amber-700">Previous balance note: {line.pendingNote}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-medium text-brand-charcoal/70">Accepted qty</label>
+          <input
+            type="number"
+            min="0"
+            max={canApproveExcess ? undefined : remaining}
+            placeholder="0"
+            value={state.acceptedQty}
+            onChange={(e) => patch({ acceptedQty: e.target.value })}
+            className="rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-medium text-brand-charcoal/70">Damaged qty</label>
+          <input
+            type="number"
+            min="0"
+            placeholder="0"
+            value={state.damagedQty}
+            onChange={(e) => patch({ damagedQty: e.target.value })}
+            className="rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+          />
+        </div>
+        <div className="col-span-2 flex flex-col gap-1">
+          <label className="text-xs font-medium text-brand-charcoal/70">Wrong SKU received? (optional)</label>
+          <input
+            value={state.receivedSkuOverride}
+            onChange={(e) => patch({ receivedSkuOverride: e.target.value })}
+            placeholder="SKU actually found in the shipment"
+            className="rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+          />
+        </div>
+      </div>
+
+      {willBeShort && (
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-medium text-brand-charcoal/70">
+            Pending note — balance of {remaining - totalThisReceipt} still owed (optional)
+          </label>
+          <input
+            value={state.pendingNote}
+            onChange={(e) => patch({ pendingNote: e.target.value })}
+            placeholder="e.g. remainder backordered, expected next week"
+            className="rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+          />
+        </div>
+      )}
+
+      {isExcess && (
+        <div className="flex flex-col gap-2 rounded-lg bg-amber-50 p-2.5">
+          <p className="text-xs text-amber-800">
+            {totalThisReceipt} exceeds the {remaining} still outstanding on this line.
+          </p>
+          {canApproveExcess ? (
+            <label className="flex items-center gap-2 text-xs font-medium text-amber-900">
+              <input
+                type="checkbox"
+                checked={state.approveExcess}
+                onChange={(e) => patch({ approveExcess: e.target.checked })}
+                className="size-4 rounded border-black/20 text-brand-red focus:ring-brand-red"
+              />
+              Approve receiving this excess quantity
+            </label>
+          ) : (
+            <p className="text-xs text-amber-800">Needs a manager&apos;s approval to receive more than ordered.</p>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-1">
+        <label className="text-xs font-medium text-brand-charcoal/70">Discrepancy notes (optional)</label>
+        <input
+          value={state.differenceNotes}
+          onChange={(e) => patch({ differenceNotes: e.target.value })}
+          placeholder="e.g. 2 units arrived with torn packaging"
+          className="rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+        />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold hover:bg-gray-50">
+          <Camera className="size-3.5" aria-hidden="true" />
+          {uploading ? "Uploading…" : "Add discrepancy photo"}
+          <input type="file" accept="image/*" multiple hidden onChange={handlePhotoChange} disabled={uploading} />
+        </label>
+        {uploadError && <p className="text-xs text-red-700">{uploadError}</p>}
+        {state.photoUrls.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {state.photoUrls.map((url) => (
+              <div key={url} className="relative size-14 overflow-hidden rounded-lg border border-black/10">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={url} alt="Discrepancy" className="size-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => removePhoto(url)}
+                  aria-label="Remove photo"
+                  className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white hover:bg-black/80"
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ReceiveForm({ po, onClose, onDone, canApproveExcess }) {
   const [locationId, setLocationId] = useState(po.locationId);
-  const [quantities, setQuantities] = useState({});
-  const [pendingNotes, setPendingNotes] = useState({});
+  const [lineState, setLineState] = useState({});
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   const outstandingLines = po.lines.filter((l) => l.receivedQty < l.expectedQty);
+
+  function getLineState(lineId) {
+    return lineState[lineId] ?? emptyLineState();
+  }
+
+  function setLineField(lineId, next) {
+    setLineState((prev) => ({ ...prev, [lineId]: next }));
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -55,15 +228,23 @@ function ReceiveForm({ po, onClose, onDone }) {
     setSubmitting(true);
     try {
       const lines = outstandingLines
-        .map((l) => ({
-          poLineId: l.id,
-          acceptedQty: Number(quantities[l.id] || 0),
-          pendingNote: pendingNotes[l.id]?.trim() || undefined,
-        }))
-        .filter((l) => l.acceptedQty > 0);
+        .map((l) => {
+          const state = getLineState(l.id);
+          return {
+            poLineId: l.id,
+            acceptedQty: Number(state.acceptedQty || 0),
+            damagedQty: Number(state.damagedQty || 0),
+            pendingNote: state.pendingNote.trim() || undefined,
+            differenceNotes: state.differenceNotes.trim() || undefined,
+            receivedSkuOverride: state.receivedSkuOverride.trim() || undefined,
+            photoUrls: state.photoUrls.length ? state.photoUrls : undefined,
+            approveExcess: state.approveExcess || undefined,
+          };
+        })
+        .filter((l) => l.acceptedQty > 0 || l.damagedQty > 0);
 
       if (lines.length === 0) {
-        setError("Enter a received quantity for at least one line.");
+        setError("Enter an accepted or damaged quantity for at least one line.");
         setSubmitting(false);
         return;
       }
@@ -79,48 +260,15 @@ function ReceiveForm({ po, onClose, onDone }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      {outstandingLines.map((line) => {
-        const remaining = line.expectedQty - line.receivedQty;
-        const qty = Number(quantities[line.id] || 0);
-        const willBeShort = qty > 0 && qty < remaining;
-        return (
-          <div key={line.id} className="flex flex-col gap-2 rounded-lg border border-black/10 p-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-brand-charcoal">{line.skuSnapshot}</p>
-                <p className="text-xs text-brand-charcoal/50">
-                  {line.receivedQty} of {line.expectedQty} received
-                </p>
-                {line.pendingNote && (
-                  <p className="mt-1 text-xs text-amber-700">Previous balance note: {line.pendingNote}</p>
-                )}
-              </div>
-              <input
-                type="number"
-                min="0"
-                max={remaining}
-                placeholder="Qty"
-                value={quantities[line.id] ?? ""}
-                onChange={(e) => setQuantities((prev) => ({ ...prev, [line.id]: e.target.value }))}
-                className="w-24 shrink-0 rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
-              />
-            </div>
-            {willBeShort && (
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-brand-charcoal/70">
-                  Pending note — balance of {remaining - qty} still owed (optional)
-                </label>
-                <input
-                  value={pendingNotes[line.id] ?? ""}
-                  onChange={(e) => setPendingNotes((prev) => ({ ...prev, [line.id]: e.target.value }))}
-                  placeholder="e.g. remainder backordered, expected next week"
-                  className="rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
-                />
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {outstandingLines.map((line) => (
+        <ReceiveLineRow
+          key={line.id}
+          line={line}
+          state={getLineState(line.id)}
+          onChange={setLineField}
+          canApproveExcess={canApproveExcess}
+        />
+      ))}
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
@@ -408,6 +556,43 @@ function PurchaseOrderDetailContent() {
         <DataTable columns={columns} rows={po.lines} />
       )}
 
+      {!editing && po.goodsReceipts?.length > 0 && (
+        <Card className="mt-6 flex flex-col gap-4">
+          <h2 className="font-display text-base font-bold text-brand-charcoal">Receipt History</h2>
+          {po.goodsReceipts.map((receipt) => (
+            <div key={receipt.id} className="flex flex-col gap-2 rounded-lg border border-black/10 p-3">
+              <p className="text-xs text-brand-charcoal/50">{new Date(receipt.createdAt).toLocaleString()}</p>
+              {receipt.lines.map((line) => {
+                const poLine = po.lines.find((l) => l.id === line.poLineId);
+                return (
+                  <div key={line.id} className="flex flex-col gap-1 border-t border-black/5 pt-2 text-sm first:border-t-0 first:pt-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-brand-charcoal">{poLine?.skuSnapshot ?? "—"}</span>
+                      <span className="text-brand-charcoal/70">{line.acceptedQty} accepted</span>
+                      {line.damagedQty > 0 && <Badge tone="warning">{line.damagedQty} damaged</Badge>}
+                      {line.receivedSkuOverride && (
+                        <Badge tone="danger">Received as {line.receivedSkuOverride}</Badge>
+                      )}
+                    </div>
+                    {line.differenceNotes && <p className="text-xs text-brand-charcoal/60">{line.differenceNotes}</p>}
+                    {line.photoUrls?.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {line.photoUrls.map((url) => (
+                          <a key={url} href={url} target="_blank" rel="noreferrer">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={url} alt="Discrepancy" className="size-14 rounded-lg border border-black/10 object-cover" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </Card>
+      )}
+
       <ReceiveModal
         open={receiveOpen}
         po={po}
@@ -416,6 +601,7 @@ function PurchaseOrderDetailContent() {
           setReceiveOpen(false);
           load();
         }}
+        canApproveExcess={hasPermission("purchasing:approve")}
       />
     </div>
   );

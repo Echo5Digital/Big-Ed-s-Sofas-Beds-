@@ -1301,6 +1301,18 @@ model ReceiptLine {
   acceptedQty     Int
   damagedQty      Int          @default(0)
   differenceNotes String?
+  // Set only when the physical item scanned/received didn't match this PO
+  // line's expected SKU (e.g. the vendor shipped the wrong variant) — records
+  // what was actually received without changing poLineId, so the original
+  // expected-vs-received mismatch stays visible on the line rather than
+  // silently reassigning the receipt to a different PO line.
+  receivedSkuOverride String?
+  // Cloudinary URLs documenting a discrepancy on this line (damage, wrong
+  // SKU, shortage) — same upload path as ProductImage (POST /catalog/admin/images),
+  // just stored as a plain string array here rather than a separate table
+  // since receipt-line photos have no independent lifecycle (no reordering,
+  // no alt text) the way product images do.
+  photoUrls       String[]     @default([])
   createdAt       DateTime     @default(now())
 
   @@index([goodsReceiptId])
