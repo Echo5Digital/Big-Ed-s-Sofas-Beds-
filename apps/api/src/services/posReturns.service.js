@@ -309,6 +309,16 @@ async function createReturn({
               condition: l.condition,
               reasonCode: l.reasonCode,
               replacementVariantId: l.replacementVariantId || null,
+              // Snapshot now — disposition (for non-SELLABLE lines) happens
+              // later, often by a manager with no register session of their
+              // own, so the location holding this line's stock can't be
+              // re-derived at that point any other way.
+              locationId,
+              // A SELLABLE return restocks immediately with no manager
+              // decision needed, so it's stamped as resolved right away;
+              // every other condition starts PENDING (the schema default)
+              // and is resolved later via returnDisposition.service.js.
+              disposition: l.condition === "SELLABLE" ? "RESTOCKED" : undefined,
             })),
           },
         },

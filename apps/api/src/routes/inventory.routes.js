@@ -6,6 +6,7 @@ const {
   countCreateSchema,
   countSubmitSchema,
   countApproveSchema,
+  returnDispositionResolveSchema,
 } = require("@big-eds/validation");
 const { LOW_STOCK_THRESHOLD } = require("@big-eds/config");
 const { asyncHandler } = require("../middleware/asyncHandler");
@@ -14,6 +15,7 @@ const { requireAuth, requirePermission } = require("../middleware/auth");
 const { NotFoundError } = require("../lib/errors");
 const inventoryService = require("../services/inventory.service");
 const countsService = require("../services/counts.service");
+const returnDispositionService = require("../services/returnDisposition.service");
 const { escapeLikeWildcards } = require("../lib/searchText");
 
 const router = express.Router();
@@ -257,6 +259,46 @@ router.post(
       decidedById: req.user.id,
     });
     res.json({ count });
+  })
+);
+
+// --- Return disposition ---------------------------------------------------
+// Return lines still sitting in quarantine with no decision made — a
+// DAMAGED/QUARANTINED/REQUIRES_INSPECTION return never automatically
+// becomes sellable (see posReturns.service.js), so this is the queue a
+// manager works from to resolve each one. SELLABLE returns never appear
+// here — they're stamped RESTOCKED immediately at return time.
+router.get(
+  "/returns/pending-disposition",
+  requirePermission("inventory:read"),
+  asyncHandler(async (req, res) => {
+    const lines = await prisma.returnLine.findMany({
+      where: { disposition: "PENDING" },
+      include: {
+        variant: { select: { sku: true, name: true, product: { select: { name: true } } } },
+        location: { select: { name: true } },
+        returnTransaction: { select: { receiptNumber: true, createdAt: true, orderId: true } },
+      },
+      orderBy: { createdAt: "asc" },
+      take: 200,
+    });
+    res.json({ lines });
+  })
+);
+
+router.post(
+  "/returns/disposition/:lineId/resolve",
+  requirePermission("purchasing:approve"),
+  validateBody(returnDispositionResolveSchema),
+  asyncHandler(async (req, res) => {
+    const line = await returnDispositionService.resolveDisposition({
+      returnLineId: req.params.lineId,
+      disposition: req.body.disposition,
+      dispositionNotes: req.body.dispositionNotes,
+      clearancePriceCents: req.body.clearancePriceCents,
+      decidedById: req.user.id,
+    });
+    res.json({ line });
   })
 );
 

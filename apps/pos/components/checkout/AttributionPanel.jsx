@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { UserCheck, Plus, X, Search, Check } from "lucide-react";
 import { api } from "@/lib/api/client";
 

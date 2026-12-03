@@ -471,6 +471,20 @@ const countApproveSchema = z
     path: ["rejectionReason"],
   });
 
+// POST /returns/disposition/:lineId/resolve — a manager's decision on a
+// quarantined/inspection-pending return line. clearancePriceCents is only
+// required (and only meaningful) for APPROVED_CLEARANCE_SALE.
+const returnDispositionResolveSchema = z
+  .object({
+    disposition: z.enum(["RETURN_TO_VENDOR", "REPAIR", "APPROVED_CLEARANCE_SALE", "WRITE_OFF"]),
+    dispositionNotes: z.string().max(1000).optional().nullable(),
+    clearancePriceCents: z.number().int().positive().optional(),
+  })
+  .refine((value) => value.disposition !== "APPROVED_CLEARANCE_SALE" || value.clearancePriceCents > 0, {
+    message: "A clearance price is required to approve a clearance sale",
+    path: ["clearancePriceCents"],
+  });
+
 // ---------------------------------------------------------------------------
 // Purchasing
 // ---------------------------------------------------------------------------
@@ -880,6 +894,7 @@ module.exports = {
   countCreateSchema,
   countSubmitSchema,
   countApproveSchema,
+  returnDispositionResolveSchema,
   supplierCreateSchema,
   supplierUpdateSchema,
   purchaseOrderCreateSchema,

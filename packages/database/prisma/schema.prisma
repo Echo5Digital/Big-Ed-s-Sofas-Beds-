@@ -66,6 +66,7 @@ model User {
   discountApprovalsGiven Order[]                 @relation("OrderDiscountApprovedBy")
   countsSubmitted        Count[]                 @relation("CountSubmittedBy")
   countsApproved         Count[]                 @relation("CountApprovedBy")
+  returnLineDispositions ReturnLine[]            @relation("ReturnLineDispositionBy")
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
 
@@ -492,6 +493,7 @@ model Location {
   counts        Count[]
   goodsReceipts GoodsReceipt[]
   registers     Register[]
+  returnLines   ReturnLine[]
   createdAt     DateTime        @default(now())
 
   @@index([type])
@@ -527,6 +529,13 @@ enum StockMovementType {
   TRANSFER_IN
   RESERVATION_CONVERT
   RESERVATION_RELEASE
+  // Return-disposition outcomes (see ReturnDisposition /
+  // returnDisposition.service.js) — each permanently removes a quantity
+  // from quarantined, except CLEARANCE_RELEASE which moves it to onHand
+  // instead (the one disposition that makes the unit sellable again).
+  RETURN_TO_VENDOR
+  WRITE_OFF
+  CLEARANCE_RELEASE
 }
 
 // Append-only, immutable ledger. Never updated or deleted — corrections are
@@ -1053,6 +1062,21 @@ enum ReturnReasonCode {
   OTHER
 }
 
+// Disposition of a non-SELLABLE return line — what ultimately happens to a
+// unit that landed in quarantine, rather than leaving it there forever with
+// no further state. PENDING is the default for DAMAGED/QUARANTINED/
+// REQUIRES_INSPECTION; a SELLABLE line (restocked immediately, no quarantine
+// involved) is stamped RESTOCKED right away since it never needs a manager
+// decision. See apps/api/src/services/returnDisposition.service.js.
+enum ReturnDisposition {
+  PENDING
+  RESTOCKED
+  RETURN_TO_VENDOR
+  REPAIR
+  APPROVED_CLEARANCE_SALE
+  WRITE_OFF
+}
+
 model ReturnTransaction {
   id                 String          @id @default(uuid())
   orderId            String
@@ -1098,11 +1122,28 @@ model ReturnLine {
   // OrderLine on exchangeOrder, not modeled here).
   replacementVariantId String?
   replacementVariant   Variant?          @relation("ReturnLineReplacement", fields: [replacementVariantId], references: [id], onDelete: SetNull)
+  // Snapshot of the register's assigned stock location at return time (see
+  // posReturns.service.js's createReturn) — needed because disposition (see
+  // below) happens later, often by a manager with no register session of
+  // their own, so the location that actually holds this line's quarantined
+  // stock can't be re-derived at that point any other way.
+  locationId           String?
+  location             Location?         @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  disposition          ReturnDisposition @default(PENDING)
+  dispositionNotes     String?
+  // Only ever set for APPROVED_CLEARANCE_SALE — the manager-entered markdown
+  // price the unit is released to sellable stock at (see
+  // returnDisposition.service.js). Null for every other disposition.
+  clearancePriceCents  Int?
+  dispositionById      String?
+  dispositionBy        User?             @relation("ReturnLineDispositionBy", fields: [dispositionById], references: [id], onDelete: SetNull)
+  dispositionAt        DateTime?
   createdAt            DateTime          @default(now())
 
   @@index([returnTransactionId])
   @@index([orderLineId])
   @@index([variantId])
+  @@index([disposition])
 }
 
 // ---------------------------------------------------------------------------
