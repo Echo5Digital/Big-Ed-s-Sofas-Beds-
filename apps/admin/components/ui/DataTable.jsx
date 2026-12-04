@@ -64,10 +64,28 @@ function DataTable({
     return () => observer.disconnect();
   }, [stickyScrollbar, hasRows]);
 
-  // Mirror scrollLeft between the table and the pinned bar. Writing an equal
-  // value fires no scroll event, so the two can't feed back into each other.
+  // Mirror scrollLeft between the table and the pinned bar. Setting one side
+  // fires a scroll event on it, which would bounce back and forth — and on
+  // fractional-pixel setups (OS display scaling / browser zoom) scrollLeft is
+  // rounded on read-back, so a plain "values are equal" guard never settles
+  // and the two fight each other (visible as jitter/lag while dragging). So
+  // remember which element we just wrote to and swallow exactly that echo.
+  const echoRef = useRef(null);
   function syncScroll(from, to) {
-    if (from && to && to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
+    if (!from || !to) return;
+    if (echoRef.current === from) {
+      echoRef.current = null;
+      return;
+    }
+    const before = to.scrollLeft;
+    to.scrollLeft = from.scrollLeft;
+    if (to.scrollLeft === before) return; // nothing moved, so no echo event is coming
+    echoRef.current = to;
+    // Safety net: scroll events fire before the next animation frame, so any
+    // echo not consumed by then was never going to arrive.
+    requestAnimationFrame(() => {
+      if (echoRef.current === to) echoRef.current = null;
+    });
   }
 
   // `rows === null` is this codebase's established convention for "still

@@ -276,3 +276,91 @@ describe("orders.routes — GET /admin/orders salesman scoping", () => {
     expect(res.body.orders).toHaveLength(3);
   });
 });
+
+// Balance-due fields on the admin Orders list: paidCents is the SUCCEEDED
+// payment sum (same rule as pos.service.js's settleBalance), and
+// balanceDueCents is what's still owed — 0 for PAID/REFUNDED/CANCELED orders.
+describe("orders.routes — GET /admin/orders balance due", () => {
+  const app = createApp();
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  let managerUser;
+  let managerCookie;
+  const orderIds = [];
+
+  async function posOrder(tag, data) {
+    const order = await prisma.order.create({
+      data: {
+        orderNumber: `BE-BALDUE-TEST-${suffix}-${tag}`,
+        channel: "POS",
+        status: "CONFIRMED",
+        fulfillmentStatus: "RESERVED",
+        totalCents: 100000,
+        ...data,
+      },
+    });
+    orderIds.push(order.id);
+    return order;
+  }
+
+  async function findInList(orderNumber) {
+    const res = await request(app).get(`/api/admin/orders?q=${orderNumber}`).set("Cookie", managerCookie);
+    expect(res.status).toBe(200);
+    return res.body.orders.find((o) => o.orderNumber === orderNumber);
+  }
+
+  beforeAll(async () => {
+    const managerRole = await prisma.role.findUniqueOrThrow({ where: { name: "MANAGER" } });
+    managerUser = await prisma.user.create({
+      data: {
+        email: `admin-orders-baldue-manager-${suffix}@example.com`,
+        passwordHash: await bcrypt.hash("TestPassword123!", 10),
+        firstName: "Balance",
+        lastName: "Manager",
+        isActive: true,
+        roles: { create: { roleId: managerRole.id } },
+      },
+    });
+    managerCookie = `${ACCESS_COOKIE}=${signAccessToken({ sub: managerUser.id })}`;
+  });
+
+  afterAll(async () => {
+    for (const id of orderIds) {
+      await prisma.payment.deleteMany({ where: { orderId: id } });
+      await prisma.order.delete({ where: { id } }).catch(() => {});
+    }
+    await prisma.userRole.deleteMany({ where: { userId: managerUser.id } });
+    await prisma.user.delete({ where: { id: managerUser.id } });
+  });
+
+  it("a partially paid POS order shows paid so far and the remaining balance, ignoring non-SUCCEEDED payments", async () => {
+    const order = await posOrder("partial", { paymentStatus: "PARTIALLY_PAID" });
+    await prisma.payment.createMany({
+      data: [
+        { orderId: order.id, method: "CASH", status: "SUCCEEDED", amountCents: 20000 },
+        { orderId: order.id, method: "DEPOSIT", status: "SUCCEEDED", amountCents: 10000 },
+        { orderId: order.id, method: "CARD", status: "FAILED", amountCents: 50000 },
+      ],
+    });
+
+    const row = await findInList(order.orderNumber);
+    expect(row).toMatchObject({ paidCents: 30000, balanceDueCents: 70000, displayStatus: "Draft" });
+  });
+
+  it("an unpaid order owes the full total", async () => {
+    const order = await posOrder("unpaid", { paymentStatus: "UNPAID" });
+    const row = await findInList(order.orderNumber);
+    expect(row).toMatchObject({ paidCents: 0, balanceDueCents: 100000 });
+  });
+
+  it("a PAID order owes nothing, even without a payment row", async () => {
+    const order = await posOrder("paid", { paymentStatus: "PAID" });
+    const row = await findInList(order.orderNumber);
+    expect(row.balanceDueCents).toBe(0);
+  });
+
+  it("a canceled order owes nothing", async () => {
+    const order = await posOrder("canceled", { paymentStatus: "PARTIALLY_PAID", status: "CANCELED" });
+    const row = await findInList(order.orderNumber);
+    expect(row.balanceDueCents).toBe(0);
+  });
+});

@@ -36,7 +36,10 @@ export default function OrderStatusDropdown({ order, onUpdated }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  const canEdit = hasPermission("orders:write") && order.displayStatus !== "Canceled";
+  // Draft (balance still owed) and Canceled are locked — shown as a plain
+  // badge. A Draft order only leaves Draft once its balance is paid.
+  const canEdit =
+    hasPermission("orders:write") && order.displayStatus !== "Canceled" && order.displayStatus !== "Draft";
   const tone = DISPLAY_STATUS_TONE[order.displayStatus] ?? "default";
 
   if (!canEdit) {

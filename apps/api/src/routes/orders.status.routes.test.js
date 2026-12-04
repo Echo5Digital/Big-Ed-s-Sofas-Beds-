@@ -183,18 +183,19 @@ describe("orders.routes — PATCH /admin/orders/:id/status", () => {
     expect(canceledRes.status).toBe(422);
   });
 
-  it("POS Ordered marks paymentStatus PAID and fulfillmentStatus RESERVED (settles a deposit's fulfillment track)", async () => {
+  it("a Draft order (POS deposit, balance owed) is locked — every status change is rejected and nothing is written", async () => {
     const order = await createOrder({ channel: "POS", paymentStatus: "PARTIALLY_PAID", fulfillmentStatus: "RESERVED" });
 
-    const res = await request(app)
-      .patch(`/api/admin/orders/${order.id}/status`)
-      .set("Cookie", managerCookie)
-      .send({ displayStatus: "Ordered" });
+    for (const displayStatus of ["Ordered", "Ready", "Completed"]) {
+      const res = await request(app)
+        .patch(`/api/admin/orders/${order.id}/status`)
+        .set("Cookie", managerCookie)
+        .send({ displayStatus });
+      expect(res.status).toBe(409);
+    }
 
-    expect(res.status).toBe(200);
-    expect(res.body.order.paymentStatus).toBe("PAID");
-    expect(res.body.order.fulfillmentStatus).toBe("RESERVED");
-    expect(res.body.order.displayStatus).toBe("Ordered");
+    const after = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(after).toMatchObject({ paymentStatus: "PARTIALLY_PAID", fulfillmentStatus: "RESERVED" });
   });
 
   // Backs the storefront's 7-day "Request Return" window on My Orders

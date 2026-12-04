@@ -169,3 +169,68 @@ describe("messages.service — deleteMessage", () => {
     expect(found).toBeNull();
   });
 });
+
+describe("messages.service — setResolution", () => {
+  it("resolves with an optional note, stamps resolvedAt, and marks a NEW message read", async () => {
+    const message = await newMessage();
+    const result = await service.setResolution(message.id, { resolution: "RESOLVED", note: "Called customer." });
+    expect(result).toMatchObject({ resolution: "RESOLVED", resolutionNote: "Called customer.", status: "READ" });
+    expect(result.resolvedAt).toBeTruthy();
+  });
+
+  it("allows RESOLVED with no note", async () => {
+    const message = await newMessage();
+    const result = await service.setResolution(message.id, { resolution: "RESOLVED" });
+    expect(result).toMatchObject({ resolution: "RESOLVED", resolutionNote: null });
+  });
+
+  it("rejects with a reason", async () => {
+    const message = await newMessage();
+    const result = await service.setResolution(message.id, { resolution: "REJECTED", note: "Out of policy." });
+    expect(result).toMatchObject({ resolution: "REJECTED", resolutionNote: "Out of policy." });
+  });
+
+  it("NONE clears the resolution, note and timestamp", async () => {
+    const message = await newMessage();
+    await service.setResolution(message.id, { resolution: "REJECTED", note: "No." });
+    const cleared = await service.setResolution(message.id, { resolution: "NONE" });
+    expect(cleared).toMatchObject({ resolution: null, resolutionNote: null, resolvedAt: null });
+  });
+
+  it("throws NotFoundError for an unknown id", async () => {
+    await expect(
+      service.setResolution("00000000-0000-0000-0000-000000000000", { resolution: "RESOLVED" })
+    ).rejects.toThrow("Message not found");
+  });
+});
+
+describe("messages.service — listMessages pagination", () => {
+  it("honours pageSize and page without overlap", async () => {
+    await newMessage();
+    await newMessage();
+    const first = await service.listMessages({ page: 1, pageSize: 1 });
+    const second = await service.listMessages({ page: 2, pageSize: 1 });
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(first[0].id).not.toBe(second[0].id);
+  });
+});
+
+describe("messageResolutionSchema", () => {
+  const { messageResolutionSchema } = require("@big-eds/validation");
+
+  it("requires a note for REJECTED", () => {
+    expect(messageResolutionSchema.safeParse({ resolution: "REJECTED" }).success).toBe(false);
+    expect(messageResolutionSchema.safeParse({ resolution: "REJECTED", note: "   " }).success).toBe(false);
+    expect(messageResolutionSchema.safeParse({ resolution: "REJECTED", note: "Reason" }).success).toBe(true);
+  });
+
+  it("makes the note optional for RESOLVED and NONE", () => {
+    expect(messageResolutionSchema.safeParse({ resolution: "RESOLVED" }).success).toBe(true);
+    expect(messageResolutionSchema.safeParse({ resolution: "NONE" }).success).toBe(true);
+  });
+
+  it("rejects unknown statuses", () => {
+    expect(messageResolutionSchema.safeParse({ resolution: "DONE" }).success).toBe(false);
+  });
+});

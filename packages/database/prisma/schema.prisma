@@ -349,6 +349,13 @@ enum ContactMessageStatus {
   ARCHIVED
 }
 
+// Staff triage outcome for a message, independent of the read/archived
+// `status` above (null = not yet triaged, shown as "Select" in the admin UI).
+enum ContactMessageResolution {
+  RESOLVED
+  REJECTED
+}
+
 // A guest-submitted inquiry from the storefront's /contact page — same
 // free-text-author convention as Review (no signed-in Customer tie-in; the
 // contact form only ever asks for a name/email). isImportant is independent
@@ -361,6 +368,12 @@ model ContactMessage {
   message                  String
   status                   ContactMessageStatus @default(NEW)
   isImportant              Boolean              @default(false)
+  // Triage outcome + the staff note given with it (optional for RESOLVED,
+  // required for REJECTED — enforced by messageResolutionSchema). All three
+  // are cleared together when staff set the status back to "Select".
+  resolution               ContactMessageResolution?
+  resolutionNote           String?
+  resolvedAt               DateTime?
   // The four fields below are only ever populated by the storefront's
   // "Request Return" flow (My Orders -> Contact, POST /messages/return) —
   // every other ContactMessage (the plain /contact form) leaves them at
@@ -382,6 +395,7 @@ model ContactMessage {
   @@index([isImportant])
   @@index([createdAt])
   @@index([isReturnRequest])
+  @@index([resolution])
 }
 
 model Variant {

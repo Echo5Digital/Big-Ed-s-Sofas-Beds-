@@ -421,6 +421,129 @@ router.get(
   })
 );
 
+// Products tab, inventory-status panel: a current snapshot (not range-scoped)
+// of the five inventory states staff chase most — floor hold, open cycle
+// counts, quarantine, in-transit transfers, and waiting backorders. Each
+// returns its true total plus only the first few rows; the admin UI links
+// through to the full inventory page for each. Read-only, no mutations.
+const INVENTORY_STATUS_PREVIEW_LIMIT = 5;
+
+router.get(
+  "/inventory-status",
+  requireReportsView,
+  asyncHandler(async (req, res) => {
+    const take = INVENTORY_STATUS_PREVIEW_LIMIT;
+    const variantSelect = { select: { sku: true, name: true, product: { select: { name: true } } } };
+    // Many catalog variants are named identically to their product — don't
+    // print the same string twice.
+    const itemName = (v) => (v.name === v.product.name ? v.name : `${v.product.name} — ${v.name}`);
+
+    const floorWhere = { floorHold: { gt: 0 } };
+    const quarantineWhere = { quarantined: { gt: 0 } };
+    const countWhere = { status: { in: ["OPEN", "PENDING_APPROVAL"] } };
+    const transitWhere = { status: "IN_TRANSIT" };
+    const backorderWhere = { status: "WAITING" };
+
+    const [
+      floorCount, floorRows,
+      cycleCount, cycleRows,
+      quarantineCount, quarantineRows,
+      transitCount, transitRows,
+      backorderCount, backorderRows,
+    ] = await Promise.all([
+      prisma.stockBalance.count({ where: floorWhere }),
+      prisma.stockBalance.findMany({
+        where: floorWhere,
+        orderBy: { floorHold: "desc" },
+        take,
+        select: { floorHold: true, variant: variantSelect, location: { select: { name: true } } },
+      }),
+      prisma.count.count({ where: countWhere }),
+      prisma.count.findMany({
+        where: countWhere,
+        orderBy: { createdAt: "desc" },
+        take,
+        select: { id: true, status: true, location: { select: { name: true } }, _count: { select: { lines: true } } },
+      }),
+      prisma.stockBalance.count({ where: quarantineWhere }),
+      prisma.stockBalance.findMany({
+        where: quarantineWhere,
+        orderBy: { quarantined: "desc" },
+        take,
+        select: { quarantined: true, variant: variantSelect, location: { select: { name: true } } },
+      }),
+      prisma.transfer.count({ where: transitWhere }),
+      prisma.transfer.findMany({
+        where: transitWhere,
+        orderBy: { createdAt: "desc" },
+        take,
+        select: {
+          quantity: true,
+          variant: variantSelect,
+          fromLocation: { select: { name: true } },
+          toLocation: { select: { name: true } },
+        },
+      }),
+      prisma.backorderAllocation.count({ where: backorderWhere }),
+      prisma.backorderAllocation.findMany({
+        where: backorderWhere,
+        orderBy: { createdAt: "asc" },
+        take,
+        select: { quantity: true, variant: variantSelect, order: { select: { orderNumber: true } } },
+      }),
+    ]);
+
+    res.json({
+      floorHold: {
+        total: floorCount,
+        items: floorRows.map((r) => ({
+          sku: r.variant.sku,
+          name: itemName(r.variant),
+          location: r.location.name,
+          quantity: r.floorHold,
+        })),
+      },
+      cycleCount: {
+        total: cycleCount,
+        items: cycleRows.map((c) => ({
+          id: c.id,
+          location: c.location.name,
+          status: c.status,
+          lineCount: c._count.lines,
+        })),
+      },
+      quarantine: {
+        total: quarantineCount,
+        items: quarantineRows.map((r) => ({
+          sku: r.variant.sku,
+          name: itemName(r.variant),
+          location: r.location.name,
+          quantity: r.quarantined,
+        })),
+      },
+      inTransit: {
+        total: transitCount,
+        items: transitRows.map((t) => ({
+          sku: t.variant.sku,
+          name: itemName(t.variant),
+          from: t.fromLocation.name,
+          to: t.toLocation.name,
+          quantity: t.quantity,
+        })),
+      },
+      backorders: {
+        total: backorderCount,
+        items: backorderRows.map((b) => ({
+          sku: b.variant.sku,
+          name: itemName(b.variant),
+          orderNumber: b.order.orderNumber,
+          quantity: b.quantity,
+        })),
+      },
+    });
+  })
+);
+
 // Orders tab: counts bucketed from the real FulfillmentStatus enum (never a
 // standalone "booked/processing/ready/complete" status — see
 // docs/workflows/order-lifecycle.md's "three independent dimensions" rule).

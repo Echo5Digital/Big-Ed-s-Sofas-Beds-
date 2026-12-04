@@ -136,6 +136,19 @@ function OrdersContent() {
     { key: "channel", header: "Channel" },
     { key: "customer", header: "Customer", render: (o) => (o.customer ? `${o.customer.firstName} ${o.customer.lastName}` : "—") },
     { key: "total", header: "Total", render: (o) => formatCentsAsCurrency(o.totalCents) },
+    {
+      key: "balanceDue",
+      header: "Balance Due",
+      render: (o) =>
+        o.balanceDueCents > 0 && o.paymentStatus !== "PAID" && o.status !== "CANCELED" ? (
+          <div className="leading-tight">
+            <p className="font-semibold text-amber-700">{formatCentsAsCurrency(o.balanceDueCents)}</p>
+            <p className="text-xs text-brand-charcoal/50">Paid {formatCentsAsCurrency(o.paidCents)}</p>
+          </div>
+        ) : (
+          <span className="text-brand-charcoal/40">—</span>
+        ),
+    },
     { key: "paymentStatus", header: "Payment", render: (o) => <Badge tone={PAYMENT_TONE[o.paymentStatus]}>{o.paymentStatus.replaceAll("_", " ")}</Badge> },
     {
       key: "status",

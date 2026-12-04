@@ -399,6 +399,19 @@ const contactMessageCreateSchema = z.object({
   message: z.string().trim().min(1).max(5000),
 });
 
+// Admin Messages page status dropdown. NONE is the "Select" (untriaged)
+// option and clears any prior resolution + note. A note is optional for
+// RESOLVED but required for REJECTED (the admin UI's "Reason for rejection").
+const messageResolutionSchema = z
+  .object({
+    resolution: z.enum(["NONE", "RESOLVED", "REJECTED"]),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .refine((v) => v.resolution !== "REJECTED" || Boolean(v.note), {
+    message: "Reason for rejection is required",
+    path: ["note"],
+  });
+
 // Storefront /contact page's "Request Return" mode — public, unauthenticated
 // submission via multipart/form-data (POST /messages/return), so these are
 // the text fields only; the optional attachment file is validated/streamed
@@ -901,6 +914,7 @@ module.exports = {
   reviewCreateSchema,
   contactMessageCreateSchema,
   returnMessageCreateSchema,
+  messageResolutionSchema,
   stockAdjustSchema,
   stockTransferSchema,
   floorHoldSchema,

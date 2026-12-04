@@ -423,7 +423,14 @@ router.get(
     const [orders, total] = await Promise.all([
       prisma.order.findMany({
         where,
-        include: { lines: true, customer: true },
+        include: {
+          lines: true,
+          customer: true,
+          // Only used to compute paid/balance below — same SUCCEEDED-only sum
+          // pos.service.js's settleBalance uses, so the list can never
+          // disagree with what the POS settle-balance screen shows.
+          payments: { where: { status: "SUCCEEDED" }, select: { amountCents: true } },
+        },
         // id breaks ties so paging stays stable when orders share a timestamp.
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         skip: (currentPage - 1) * take,
@@ -433,7 +440,21 @@ router.get(
     ]);
 
     res.json({
-      orders: orders.map(serializeOrder),
+      orders: orders.map((order) => {
+        const paidCents = order.payments.reduce((sum, p) => sum + p.amountCents, 0);
+        return {
+          ...serializeOrder(order),
+          paidCents,
+          // Canceled/PAID/REFUNDED orders owe nothing (PAID can be set by a
+          // manager's status change without a matching payment row, so trust
+          // the order's own paymentStatus over the payment sum there); an
+          // over-paid order floors at 0.
+          balanceDueCents:
+            order.status === "CANCELED" || ["PAID", "REFUNDED"].includes(order.paymentStatus)
+              ? 0
+              : Math.max(0, order.totalCents - paidCents),
+        };
+      }),
       pagination: { page: currentPage, pageSize: take, total },
     });
   })
@@ -641,6 +662,13 @@ router.patch(
 
     if (order.status === "CANCELED") {
       throw new ConflictError("This order is canceled and its status can no longer be changed");
+    }
+
+    // A Draft order (a POS deposit with a balance still owed) is locked: its
+    // status can't be changed by hand. It leaves Draft only when the balance
+    // is actually collected through POS settle-balance, which flips it to PAID.
+    if (computeOrderDisplayStatus(order) === "Draft") {
+      throw new ConflictError("This order is a Draft (balance still owed) — its status can't be changed until the balance is paid");
     }
 
     const legalTargets = legalTargetStatusesForChannel(order.channel);

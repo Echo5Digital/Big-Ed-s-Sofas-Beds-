@@ -1,6 +1,10 @@
 const express = require("express");
 const multer = require("multer");
-const { contactMessageCreateSchema, returnMessageCreateSchema } = require("@big-eds/validation");
+const {
+  contactMessageCreateSchema,
+  returnMessageCreateSchema,
+  messageResolutionSchema,
+} = require("@big-eds/validation");
 const { asyncHandler } = require("../middleware/asyncHandler");
 const { validateBody } = require("../middleware/validate");
 const { requireAuth, requirePermission } = require("../middleware/auth");
@@ -90,7 +94,26 @@ router.get(
   "/",
   requirePermission("messages:read"),
   asyncHandler(async (req, res) => {
-    res.json({ messages: await messagesService.listMessages() });
+    const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(req.query.pageSize)) || 20));
+    const [messages, counts] = await Promise.all([
+      messagesService.listMessages({ page, pageSize }),
+      messagesService.countVisibleMessages(),
+    ]);
+    res.json({
+      messages,
+      unreadCount: counts.unread,
+      pagination: { page, pageSize, total: counts.total },
+    });
+  })
+);
+
+router.patch(
+  "/:id/resolution",
+  requirePermission("messages:write"),
+  validateBody(messageResolutionSchema),
+  asyncHandler(async (req, res) => {
+    res.json({ message: await messagesService.setResolution(req.params.id, req.body) });
   })
 );
 
