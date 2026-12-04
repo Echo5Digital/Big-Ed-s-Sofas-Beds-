@@ -60,7 +60,9 @@ export default function ReportsAlertsStrip({ onJumpToTab }) {
       }
     }
     load();
-    const interval = setInterval(load, POLL_MS);
+    const interval = setInterval(() => {
+      if (!document.hidden) load();
+    }, POLL_MS);
     return () => clearInterval(interval);
   }, [canReadMessages]);
 

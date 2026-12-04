@@ -115,13 +115,17 @@ function SidebarContent({ pathname, onNavigate }) {
 
   useEffect(() => {
     loadPendingReviewCount();
-    const interval = setInterval(loadPendingReviewCount, REVIEW_POLL_MS);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadPendingReviewCount();
+    }, REVIEW_POLL_MS);
     return () => clearInterval(interval);
   }, [loadPendingReviewCount]);
 
   useEffect(() => {
     loadUnreadMessageCount();
-    const interval = setInterval(loadUnreadMessageCount, REVIEW_POLL_MS);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadUnreadMessageCount();
+    }, REVIEW_POLL_MS);
     return () => clearInterval(interval);
   }, [loadUnreadMessageCount]);
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Phone } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Headset, Phone, X } from "lucide-react";
 import { siteConfig } from "@/lib/mock-data/site-config";
 
 // WhatsApp has no icon in lucide-react (a generic/non-brand icon set) — this
@@ -15,7 +15,7 @@ function WhatsAppIcon(props) {
   );
 }
 
-// Fixed Call + WhatsApp buttons, desktop/tablet only (sm and up) — replaces
+// Fixed "Contact Us" button that expands into Call + WhatsApp, desktop/tablet only (sm and up) — replaces
 // the plain phone number/link that used to live in the top AnnouncementBar
 // strip (now gone from there entirely, see that component). Mounted once in
 // app/layout.js so it appears on every page.
@@ -33,6 +33,24 @@ export default function FloatingContactButtons() {
   // direct children of — top-0 -translate-y-full then docks them just
   // above the footer's top edge instead of floating on top of it.
   const [dockedAtFooter, setDockedAtFooter] = useState(false);
+  // Call / WhatsApp stay tucked behind a single "Contact Us" button until it
+  // is clicked.
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKeyDown = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   useEffect(() => {
     const footer = document.getElementById("site-footer");
@@ -46,32 +64,88 @@ export default function FloatingContactButtons() {
 
   return (
     <div
-      // Anchored with right-0 (not inset-x-0 + justify-end) — the old
-      // full-width-row-pushed-right approach left this div's own box
-      // spanning the entire viewport width at this scroll position, so its
-      // empty left-hand space (not just the two visible buttons) sat over
-      // whatever content was underneath and intercepted clicks/scroll there
-      // even though nothing was visibly drawn. right-0 shrinks the box down
-      // to just its content (the two buttons + their padding), so there's
-      // nothing left to block.
-      className={`right-0 z-40 hidden gap-3 px-6 sm:flex lg:px-10 ${positionClass}`}
+      ref={wrapperRef}
+      // Anchored with right-0 (not inset-x-0) so the box shrinks to its
+      // content and never blocks clicks/scroll on the page underneath.
+      className={`right-0 z-40 hidden flex-col items-end gap-3 px-6 sm:flex lg:px-10 ${positionClass}`}
     >
-      <a
-        href={siteConfig.phoneHref}
-        aria-label={`Call us at ${siteConfig.phone}`}
-        className="flex size-14 items-center justify-center rounded-full bg-brand-red text-white shadow-lg transition-transform hover:scale-105 hover:bg-brand-red-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red-dark"
+      {/* Options stay mounted so they can animate in/out (staggered slide-up);
+          `invisible` keeps them out of the tab order while closed. */}
+      <div
+        id="contact-options"
+        className={`flex flex-col items-end gap-3 ${open ? "" : "-mb-3 max-h-0 overflow-hidden"}`}
       >
-        <Phone className="size-6" aria-hidden="true" />
-      </a>
-      <a
-        href={siteConfig.whatsappHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Chat with us on WhatsApp"
-        className="flex size-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition-transform hover:scale-105 hover:bg-[#1ebe5a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1ebe5a]"
+        {[
+          {
+            key: "whatsapp",
+            href: siteConfig.whatsappHref,
+            external: true,
+            label: "WhatsApp",
+            sub: "Chat with us",
+            aria: "Chat with us on WhatsApp",
+            badge: "bg-[#25D366]",
+            ring: "hover:border-[#25D366]",
+            icon: <WhatsAppIcon className="size-5" />,
+            delay: 0,
+          },
+          {
+            key: "call",
+            href: siteConfig.phoneHref,
+            label: "Call Us",
+            sub: siteConfig.phone,
+            aria: `Call us at ${siteConfig.phone}`,
+            badge: "bg-brand-red",
+            ring: "hover:border-brand-red",
+            icon: <Phone className="size-5" aria-hidden="true" />,
+            delay: 70,
+          },
+        ].map((o) => (
+          <a
+            key={o.key}
+            href={o.href}
+            {...(o.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+            aria-label={o.aria}
+            tabIndex={open ? 0 : -1}
+            style={{ transitionDelay: open ? `${o.delay}ms` : "0ms" }}
+            className={`group flex items-center gap-3 rounded-full border-2 border-transparent bg-white py-2 pl-2 pr-6 shadow-xl ring-1 ring-black/5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-2xl ${o.ring} ${
+              open ? "visible translate-y-0 scale-100 opacity-100" : "invisible translate-y-4 scale-90 opacity-0"
+            }`}
+          >
+            <span
+              className={`flex size-10 items-center justify-center rounded-full text-white transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110 ${o.badge}`}
+            >
+              {o.icon}
+            </span>
+            <span className="flex flex-col text-left leading-tight">
+              <span className="text-sm font-bold text-neutral-900">{o.label}</span>
+              <span className="text-xs text-neutral-500">{o.sub}</span>
+            </span>
+          </a>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls="contact-options"
+        className="group relative flex h-14 items-center gap-3 rounded-full bg-gradient-to-r from-brand-red to-brand-red-dark py-2 pl-2 pr-6 text-base font-bold tracking-wide text-white shadow-xl transition-all duration-300 hover:scale-105 hover:shadow-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red-dark"
       >
-        <WhatsAppIcon className="size-7" />
-      </a>
+        {/* soft pulsing halo while closed, to draw the eye */}
+        {!open && (
+          <span aria-hidden="true" className="absolute inset-0 -z-10 animate-ping rounded-full bg-brand-red/40 [animation-duration:2.5s]" />
+        )}
+        <span className="relative flex size-10 items-center justify-center rounded-full bg-white/20 backdrop-blur-sm">
+          <Headset
+            className={`absolute size-5 transition-all duration-300 ${open ? "rotate-90 scale-0 opacity-0" : "rotate-0 scale-100 opacity-100"}`}
+            aria-hidden="true"
+          />
+          <X
+            className={`absolute size-5 transition-all duration-300 ${open ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-0 opacity-0"}`}
+            aria-hidden="true"
+          />
+        </span>
+        Contact Us
+      </button>
     </div>
   );
 }

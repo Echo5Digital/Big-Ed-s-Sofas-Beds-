@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 // Clicks that start on (or inside) one of these keep their own behaviour and
@@ -25,7 +25,7 @@ const INTERACTIVE_SELECTOR = "a, button, input, select, textarea, label, [role='
 // off-screen until the page is scrolled to the end. With this on, a synced
 // scrollbar is pinned to the bottom of the viewport while any part of the
 // table is visible.
-export default function DataTable({
+function DataTable({
   columns,
   rows,
   emptyMessage = "No records found.",
@@ -169,3 +169,7 @@ export default function DataTable({
     </div>
   );
 }
+
+// Memoized so parents that re-render for unrelated state (e.g. a search box
+// keystroke) skip re-rendering a large, unchanged table.
+export default memo(DataTable);
