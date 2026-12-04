@@ -297,16 +297,16 @@ function DashboardContent({ overview, trend, error }) {
               View all
             </Link>
           </div>
-          {!overview || overview.purchaseOrdersByStatus.length === 0 ? (
+          {!overview || !overview.purchaseOrders || overview.purchaseOrders.length === 0 ? (
             <p className="text-sm text-brand-charcoal/50">No purchase orders yet.</p>
           ) : (
             <ul className="flex flex-col divide-y divide-black/5">
-              {overview.purchaseOrdersByStatus.map((row) => (
-                <li key={row.status} className="flex items-center justify-between gap-3 py-2.5">
-                  <Badge tone={PO_STATUS_TONE[row.status] ?? "default"}>
-                    {PO_STATUS_LABEL[row.status] ?? row.status}
+              {overview.purchaseOrders.map((po) => (
+                <li key={po.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="font-semibold text-brand-charcoal">{po.poNumber}</span>
+                  <Badge tone={PO_STATUS_TONE[po.status] ?? "default"}>
+                    {PO_STATUS_LABEL[po.status] ?? po.status}
                   </Badge>
-                  <span className="font-semibold text-brand-charcoal">{row.count}</span>
                 </li>
               ))}
             </ul>

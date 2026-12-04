@@ -84,6 +84,7 @@ router.get(
       newCustomers,
       poByStatus,
       poLinesInRange,
+      poListInRange,
     ] = await Promise.all([
       prisma.order.count({ where: { createdAt: { gte: start, lt: end }, status: { not: "CANCELED" } } }),
       prisma.order.aggregate({
@@ -101,6 +102,11 @@ router.get(
         where: { purchaseOrder: { createdAt: { gte: start, lt: end }, status: { not: "CANCELED" } } },
         select: { expectedQty: true, unitCostCents: true, taxCents: true, freightCents: true },
       }),
+      prisma.purchaseOrder.findMany({
+        where: { createdAt: { gte: start, lt: end } },
+        select: { id: true, poNumber: true, status: true, supplier: { select: { name: true } } },
+        orderBy: { createdAt: "desc" },
+      }),
     ]);
 
     const purchasingSpendCents = poLinesInRange.reduce((sum, line) => sum + lineSpendCents(line), 0);
@@ -113,6 +119,12 @@ router.get(
       lowStockCount,
       newCustomers,
       purchaseOrdersByStatus: poByStatus.map((g) => ({ status: g.status, count: g._count._all })),
+      purchaseOrders: poListInRange.map((po) => ({
+        id: po.id,
+        poNumber: po.poNumber,
+        supplierName: po.supplier?.name ?? "—",
+        status: po.status,
+      })),
       purchasingSpendCents,
     });
   })

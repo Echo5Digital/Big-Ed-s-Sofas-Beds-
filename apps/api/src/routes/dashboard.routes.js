@@ -37,6 +37,7 @@ router.get(
       totalMessageCount,
       registerSessionsToday,
       recentOrders,
+      recentPurchaseOrders,
     ] = await Promise.all([
       prisma.order.count({ where: { createdAt: { gte: startOfToday }, status: { not: "CANCELED" } } }),
       prisma.order.aggregate({
@@ -85,6 +86,11 @@ router.get(
         orderBy: { createdAt: "desc" },
         take: 10,
       }),
+      prisma.purchaseOrder.findMany({
+        select: { id: true, poNumber: true, status: true },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      }),
     ]);
 
     const lowStock = lowStockRows.map((b) => ({
@@ -121,6 +127,7 @@ router.get(
       inbound,
       ordersByStatus: ordersByStatus.map((g) => ({ status: g.status, count: g._count._all })),
       purchaseOrdersByStatus: poByStatus.map((g) => ({ status: g.status, count: g._count._all })),
+      purchaseOrders: recentPurchaseOrders,
       catalog: { activeProducts: activeProductCount, categories: categoryCount },
       messages: { unread: unreadMessageCount, important: importantMessageCount, total: totalMessageCount },
       registerActivityToday: {

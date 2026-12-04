@@ -101,14 +101,17 @@ export default function POTab({ range, date, month, onError }) {
 
       <Card>
         <h2 className="mb-4 font-display text-base font-bold text-brand-charcoal">Purchase Orders in Range</h2>
-        {!overview || overview.purchaseOrdersByStatus.length === 0 ? (
+        {!overview || !overview.purchaseOrders || overview.purchaseOrders.length === 0 ? (
           <p className="text-sm text-brand-charcoal/50">No purchase orders placed in this range.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-black/5">
-            {overview.purchaseOrdersByStatus.map((row) => (
-              <li key={row.status} className="flex items-center justify-between gap-3 py-2.5">
-                <Badge tone={PO_STATUS_TONE[row.status] ?? "default"}>{PO_STATUS_LABEL[row.status] ?? row.status}</Badge>
-                <span className="font-semibold text-brand-charcoal">{row.count}</span>
+            {overview.purchaseOrders.map((po) => (
+              <li key={po.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="font-semibold text-brand-charcoal">{po.poNumber}</p>
+                  <p className="truncate text-xs text-brand-charcoal/55">{po.supplierName}</p>
+                </div>
+                <Badge tone={PO_STATUS_TONE[po.status] ?? "default"}>{PO_STATUS_LABEL[po.status] ?? po.status}</Badge>
               </li>
             ))}
           </ul>
