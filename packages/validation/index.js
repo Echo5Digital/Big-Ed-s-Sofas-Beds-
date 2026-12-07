@@ -304,7 +304,7 @@ const bulkImportRowSchema = z.object({
     .max(220)
     .regex(/^[a-z0-9-]*$/, "lowercase letters, numbers, hyphens only")
     .optional(),
-  sku: z.string().trim().min(1, "SKU is required").max(64),
+  sku: z.string().trim().min(1, "Product ID is required").max(64),
   status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
   description: z.string().max(4000).optional(),
   brand: z.string().trim().max(120).optional(),

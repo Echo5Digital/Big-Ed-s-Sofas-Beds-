@@ -240,7 +240,7 @@ export default function BulkImportMediaStep({ onDone, onSkip }) {
             {!lookup ? "Loading catalog…" : dragActive ? "Drop files here" : "Drag images or videos here"}
           </h2>
           <p className="mt-1 max-w-md text-sm text-brand-charcoal/60">
-            Or click to browse (optional step). Filenames matching a SKU (e.g. &ldquo;ABC-123.jpg&rdquo;) or a
+            Or click to browse (optional step). Filenames matching a Product ID (e.g. &ldquo;ABC-123.jpg&rdquo;) or a
             product name are matched automatically across the whole catalog.
           </p>
         </div>
@@ -312,7 +312,7 @@ export default function BulkImportMediaStep({ onDone, onSkip }) {
                   type="text"
                   value={manualSkuInput}
                   onChange={(e) => setManualSkuInput(e.target.value)}
-                  placeholder="Type a SKU to assign the selected file(s) to"
+                  placeholder="Type a Product ID to assign the selected file(s) to"
                   className="min-w-0 flex-1 rounded-lg border border-black/15 px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
                 />
                 <Button

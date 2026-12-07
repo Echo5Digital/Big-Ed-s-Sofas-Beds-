@@ -67,7 +67,7 @@ function parseCsv(text) {
 const HEADER_FIELD_MAP = {
   "Product Name": "name",
   "URL slug": "slug",
-  SKU: "sku",
+  "Product ID": "sku",
   Status: "status",
   Description: "description",
   "Image URLs": "imageUrls",

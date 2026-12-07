@@ -107,7 +107,7 @@ function CountDetailContent() {
   const isPendingApproval = count.status === "PENDING_APPROVAL";
 
   const columns = [
-    { key: "sku", header: "SKU / Product", render: lineLabel },
+    { key: "sku", header: "Product ID / Product", render: lineLabel },
     { key: "expectedQty", header: "System Qty" },
     ...(isOpen
       ? [

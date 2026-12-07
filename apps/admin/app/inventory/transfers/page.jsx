@@ -78,7 +78,7 @@ function TransfersContent() {
   const transfers = transfersByTab[tab];
 
   const columns = [
-    { key: "sku", header: "SKU / Product", render: lineLabel },
+    { key: "sku", header: "Product ID / Product", render: lineLabel },
     { key: "from", header: "From", render: (t) => t.fromLocation.name },
     { key: "to", header: "To", render: (t) => t.toLocation.name },
     { key: "quantity", header: "Qty" },

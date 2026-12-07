@@ -200,7 +200,7 @@ function NewProductContent() {
                   />
                 </FormField>
 
-                <FormField id="primarySku" label="SKU">
+                <FormField id="primarySku" label="Product ID">
                   <input
                     id="primarySku"
                     required

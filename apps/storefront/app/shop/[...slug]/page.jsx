@@ -398,7 +398,7 @@ async function ProductDetailPage({ product }) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <StarRating rating={displayRating} reviewCount={displayReviewCount} showValue />
               <span className="text-xs font-medium uppercase tracking-wide text-brand-charcoal/40">
-                SKU: {defaultVariant?.sku}
+                Product ID: {defaultVariant?.sku}
               </span>
             </div>
           </div>

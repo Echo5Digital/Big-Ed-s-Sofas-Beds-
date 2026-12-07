@@ -374,8 +374,8 @@ router.get(
     doc.moveDown();
 
     const columns = [
-      { label: "SKU", width: 90 },
-      { label: "Product", width: 150 },
+      { label: "Product ID", width: 100 },
+      { label: "Product", width: 140 },
       { label: "Expected", width: 70 },
       { label: "Qty", width: 40 },
       { label: "Unit Cost", width: 70 },

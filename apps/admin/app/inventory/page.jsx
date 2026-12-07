@@ -737,7 +737,7 @@ function InventoryContent() {
           </div>
         ),
       },
-      { key: "sku", header: "SKU" },
+      { key: "sku", header: "Product ID" },
       { key: "productName", header: "Product", render: (r) => r.productName },
       { key: "supplierName", header: "Supplier", render: (r) => r.supplierName ?? "—" },
       ...locations.map((location) => ({
@@ -861,8 +861,8 @@ function InventoryContent() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by SKU or name"
-            aria-label="Search inventory by SKU or name"
+            placeholder="Search by Product ID or name"
+            aria-label="Search inventory by Product ID or name"
             className="w-full rounded-lg border border-black/15 py-2 pl-9 pr-3 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
           />
         </div>

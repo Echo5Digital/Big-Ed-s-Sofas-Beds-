@@ -237,7 +237,7 @@ export default function ProductSearch({ onAdd }) {
                       {row.productName === row.variantName ? row.productName : `${row.productName} — ${row.variantName}`}
                     </p>
                     <p className="truncate text-xs text-brand-charcoal/50">
-                      SKU {row.sku} ·{" "}
+                      Product ID {row.sku} ·{" "}
                       {row.locations.length > 0
                         ? row.locations.map((l) => `${l.locationName}: ${l.availableToSell}`).join(" · ")
                         : "Out of stock"}

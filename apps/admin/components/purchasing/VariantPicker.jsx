@@ -74,7 +74,7 @@ export default function VariantPicker({ value, onChange }) {
           required
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by SKU or product name…"
+          placeholder="Search by Product ID or product name…"
           className="rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
         />
       )}

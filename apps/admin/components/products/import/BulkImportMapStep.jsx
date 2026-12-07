@@ -159,7 +159,7 @@ export default function BulkImportMapStep({
   }
 
   const columns = [
-    { key: "sku", header: "SKU", render: (r) => <span className="font-mono text-xs">{r.sku}</span> },
+    { key: "sku", header: "Product ID", render: (r) => <span className="font-mono text-xs">{r.sku}</span> },
     { key: "name", header: "Product Name", render: (r) => r.name },
     {
       key: "match",

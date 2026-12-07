@@ -1275,7 +1275,7 @@ router.post(
       const row = parsed.data;
       const errors = [];
       if ((skuCounts.get(row.sku.toLowerCase()) ?? 0) > 1) {
-        errors.push(`SKU "${row.sku}" appears more than once in this file.`);
+        errors.push(`Product ID "${row.sku}" appears more than once in this file.`);
       }
 
       const categoryNames = splitNames(row.categoryNames);
@@ -1556,7 +1556,7 @@ router.post(
     for (const attachment of attachments) {
       const productId = productIdBySku.get(attachment.sku.toLowerCase());
       if (!productId) {
-        results.push({ sku: attachment.sku, status: "failed", error: "No product matches this SKU." });
+        results.push({ sku: attachment.sku, status: "failed", error: "No product matches this Product ID." });
         continue;
       }
       try {

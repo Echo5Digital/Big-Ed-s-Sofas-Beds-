@@ -76,7 +76,7 @@ export default function LinkedProductPicker({ linkedProducts, onChange, excludeP
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by product name or SKU…"
+          placeholder="Search by product name or Product ID…"
           className="w-full rounded-lg border border-black/15 px-3 py-2.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red sm:py-2"
         />
 

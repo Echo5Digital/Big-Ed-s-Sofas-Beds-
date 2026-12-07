@@ -32,7 +32,7 @@ export default function ProductsTab({ range, date, month, onError }) {
     <div>
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Products" value={data ? data.totalProducts : "—"} />
-        <StatCard label="Variants (SKUs)" value={data ? data.totalVariants : "—"} />
+        <StatCard label="Variants (Product IDs)" value={data ? data.totalVariants : "—"} />
         <StatCard
           label="Items Low on Stock"
           value={data ? data.lowStockCount : "—"}

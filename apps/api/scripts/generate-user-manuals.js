@@ -78,8 +78,8 @@ const ADMIN_MANUAL = {
       heading: "Products",
       body: "This is where every item the store sells is listed and managed — sofas, beds, every color and size. Each product can have one or more variants (for example, the same sofa in different colors), and each variant has its own stock and price.",
       bullets: [
-        "See every product with its SKU (stock code), name, category, price, how much is available to sell, and whether it's Active, Draft, or Archived.",
-        "Search by SKU or product name, or filter by category.",
+        "See every product with its Product ID (stock code), name, category, price, how much is available to sell, and whether it's Active, Draft, or Archived.",
+        "Search by Product ID or product name, or filter by category.",
         "Tick the 'Deals' box on a row to feature that product on the store's Deals page.",
         "Click 'New Product' to add a brand-new item (see the next section).",
         "Click Edit on any row to change that product's details, or Delete to remove it. If a product already has sales or stock history, you'll be offered to Archive it instead of deleting — archiving hides it from the website but keeps its history safe.",
@@ -91,7 +91,7 @@ const ADMIN_MANUAL = {
       heading: "Adding or Editing a Product",
       body: "Whether you're creating a new product or editing an existing one, you'll fill in the same set of tabs. Take your time — accurate details here are what customers see on the website and what staff see everywhere else.",
       bullets: [
-        "General tab — the product's name, web address (auto-filled, editable), SKU, whether it's Active/Draft/Archived, its description, and its photos/videos. The first photo becomes the main image shown to customers.",
+        "General tab — the product's name, web address (auto-filled, editable), Product ID, whether it's Active/Draft/Archived, its description, and its photos/videos. The first photo becomes the main image shown to customers.",
         "Inventory tab — the supplier you buy it from, what you pay for it (Purchase Price — only visible to certain staff), the price shown to customers, an optional strike-through 'was' price, the tax rate, and — only when first creating the product — how much stock to add straight away.",
         "Category tab — which category or categories the product appears under on the website.",
         "Attributes tab — optional details like color, material, and dimensions shown to customers.",
@@ -106,7 +106,7 @@ const ADMIN_MANUAL = {
       body: "Instead of adding products one at a time, you can upload a spreadsheet (CSV file) listing many products at once. The system walks you through four simple steps.",
       bullets: [
         "Step 1 — Upload your CSV file.",
-        "Step 2 — Map each spreadsheet column to the right product field, and fix anything the system doesn't recognize. Existing products are matched and updated by SKU; everything else becomes a brand-new product.",
+        "Step 2 — Map each spreadsheet column to the right product field, and fix anything the system doesn't recognize. Existing products are matched and updated by Product ID; everything else becomes a brand-new product.",
         "Step 3 — Optionally attach photos to the products you just imported.",
         "Step 4 — See a summary of what was added or updated.",
       ],
@@ -116,7 +116,7 @@ const ADMIN_MANUAL = {
       body: "This page shows how much of each product you actually have, and where. Stock is tracked separately per location (for example, Showroom and Warehouse), and the number shown is always what's truly available to sell right now — it automatically leaves out anything already promised to a customer, damaged, or held back.",
       bullets: [
         "See every product's available stock at each location, plus a suggested reorder amount if it's running low.",
-        "Search by SKU or product name.",
+        "Search by Product ID or product name.",
         "Tick 'Low stock only' to see just the items that need attention, and filter further by supplier.",
         "Select multiple low-stock items and either increase their stock directly, or send them straight into a new Purchase Order.",
         "Click Adjust on any item to correct its stock count up or down (you must give a reason, e.g. 'damaged' or 'found in count').",
@@ -129,7 +129,7 @@ const ADMIN_MANUAL = {
       heading: "Inventory → Cycle Counts",
       body: "A cycle count is a physical stock check — walking the floor or warehouse and counting what's really there, then comparing it to what the system thinks you have. This catches mistakes before they become a bigger problem.",
       bullets: [
-        "Click 'New Count', choose a location, then search for and add the SKUs you want to count. The system shows what it currently expects for each.",
+        "Click 'New Count', choose a location, then search for and add the Product IDs you want to count. The system shows what it currently expects for each.",
         "Walk the floor, counting each item, and type the real counted number into each line.",
         "Click 'Submit for Approval' once you've counted everything — this does not change stock numbers yet, it just records what you counted.",
         "A manager then reviews the count and either Approves it (which applies any corrections needed) or Rejects it (sending it back to be re-counted, with a reason noted).",
@@ -180,7 +180,7 @@ const ADMIN_MANUAL = {
         "For each item on the order, enter how many were accepted in good condition.",
         "Enter how many (if any) arrived damaged — these go straight to Quarantine instead of sellable stock.",
         "If a delivery is short, leave a note explaining the shortfall for next time.",
-        "If the wrong SKU shows up in a box, there's a field to record what actually arrived.",
+        "If the wrong Product ID shows up in a box, there's a field to record what actually arrived.",
         "If more arrived than you ordered, a manager can tick 'approve excess' to accept it anyway.",
         "You can attach photos if there's a damage or discrepancy to document.",
         "Every past delivery against this PO is listed further down the page, so you can see the full receiving history.",
@@ -332,10 +332,10 @@ const POS_MANUAL = {
       heading: "Ringing Up a Sale — Finding Products",
       body: "The main screen is split into a product search area and a cart. This is where you spend most of your time at the register.",
       bullets: [
-        "Type a product name or SKU into the search box, or scan a barcode — matching products appear as you type.",
-        "Each result shows a photo, name, SKU, how many are available at each location, and the price.",
+        "Type a product name or Product ID into the search box, or scan a barcode — matching products appear as you type.",
+        "Each result shows a photo, name, Product ID, how many are available at each location, and the price.",
         "Click 'Add' next to an item to put it in the cart. If it says 'Out of stock', it can't be added.",
-        "If you scan or type an exact SKU and press Enter, it's added to the cart automatically — no need to click Add.",
+        "If you scan or type an exact Product ID and press Enter, it's added to the cart automatically — no need to click Add.",
       ],
     },
     {

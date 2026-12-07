@@ -102,7 +102,7 @@ function ResolveForm({ line, onClose, onDone }) {
             className="rounded-lg border border-black/15 px-3 py-2 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
           />
           <p className="text-xs text-amber-700">
-            This releases the quantity to sellable stock and marks the price down for this SKU.
+            This releases the quantity to sellable stock and marks the price down for this product.
           </p>
         </div>
       )}
@@ -148,7 +148,7 @@ function QuarantineContent() {
   }, [load]);
 
   const columns = [
-    { key: "sku", header: "SKU / Product", render: lineLabel },
+    { key: "sku", header: "Product ID / Product", render: lineLabel },
     { key: "location", header: "Location", render: (l) => l.location?.name ?? "—" },
     { key: "quantity", header: "Qty" },
     {

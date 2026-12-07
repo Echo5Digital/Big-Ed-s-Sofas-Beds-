@@ -45,7 +45,7 @@ function BackordersContent() {
   }
 
   const columns = [
-    { key: "sku", header: "SKU / Product", render: lineLabel },
+    { key: "sku", header: "Product ID / Product", render: lineLabel },
     { key: "location", header: "Location", render: (b) => b.location.name },
     { key: "quantity", header: "Qty Owed" },
     {

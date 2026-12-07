@@ -33,7 +33,7 @@ const CSV_COLUMNS = [
   // General
   "Product Name",
   "URL slug",
-  "SKU",
+  "Product ID",
   "Status",
   "Description",
   "Image URLs",
@@ -338,7 +338,7 @@ function ProductsContent() {
           </Link>
         ) : null,
     },
-    { key: "sku", header: "SKU", render: (r) => r.variant.sku },
+    { key: "sku", header: "Product ID", render: (r) => r.variant.sku },
     {
       key: "name",
       header: "Product",
@@ -467,8 +467,8 @@ function ProductsContent() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by SKU or name"
-              aria-label="Search products by SKU or name"
+              placeholder="Search by Product ID or name"
+              aria-label="Search products by Product ID or name"
               className="w-full rounded-lg border border-black/15 py-2 pl-9 pr-3 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
             />
           </div>

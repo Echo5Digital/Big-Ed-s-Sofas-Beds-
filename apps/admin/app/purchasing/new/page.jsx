@@ -201,7 +201,7 @@ function NewPurchaseOrderContent() {
           {lines.map((line, index) => (
             <div key={index} className="grid grid-cols-2 gap-3 rounded-lg border border-black/10 p-3 sm:grid-cols-6">
               <div className="col-span-2 flex flex-col gap-1">
-                <label className="text-xs font-medium text-brand-charcoal/70">Variant / SKU</label>
+                <label className="text-xs font-medium text-brand-charcoal/70">Variant / Product ID</label>
                 <VariantPicker value={line.variant} onChange={(variant) => pickVariant(index, variant)} />
               </div>
               <div className="flex flex-col gap-1">

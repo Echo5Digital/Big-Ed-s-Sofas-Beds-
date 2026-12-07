@@ -106,7 +106,7 @@ function SelectLinesStep({ orderData, selections, onToggle, onQuantity, onCondit
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-brand-charcoal">{line.name}</p>
                   <p className="text-xs text-brand-charcoal/50">
-                    SKU {line.sku} · Qty {line.quantity} · {formatCents(line.unitPriceCents)} each
+                    Product ID {line.sku} · Qty {line.quantity} · {formatCents(line.unitPriceCents)} each
                   </p>
                   <p className="text-xs text-brand-charcoal/50">
                     Previously returned: {line.previouslyReturnedQty} · Eligible: {line.eligibleQty}

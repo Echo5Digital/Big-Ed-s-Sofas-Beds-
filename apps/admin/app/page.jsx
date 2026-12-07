@@ -267,7 +267,7 @@ function DashboardContent({ overview, trend, error }) {
                     {item.productName} — {item.variantName}
                   </p>
                   <p className="text-xs text-brand-charcoal/50">
-                    SKU {item.sku} • {item.availableToSell} available at {item.locationName}
+                    Product ID {item.sku} • {item.availableToSell} available at {item.locationName}
                   </p>
                 </div>
                 <Badge tone={item.availableToSell === 0 ? "danger" : "warning"}>

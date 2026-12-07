@@ -62,7 +62,7 @@ async function receivePurchaseOrder({ purchaseOrderId, locationId, notes, lines,
         if (newReceivedQty > poLine.expectedQty) {
           if (!receiptLine.approveExcess || !canApproveExcess) {
             throw new ConflictError(
-              `Receiving ${receiptLine.acceptedQty} units for SKU ${poLine.skuSnapshot} would exceed the expected quantity`,
+              `Receiving ${receiptLine.acceptedQty} units for Product ID ${poLine.skuSnapshot} would exceed the expected quantity`,
               { expectedQty: poLine.expectedQty, alreadyReceived: poLine.receivedQty }
             );
           }

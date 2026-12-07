@@ -121,11 +121,11 @@ function ReceiveLineRow({ line, state, onChange, canApproveExcess }) {
           />
         </div>
         <div className="col-span-2 flex flex-col gap-1">
-          <label className="text-xs font-medium text-brand-charcoal/70">Wrong SKU received? (optional)</label>
+          <label className="text-xs font-medium text-brand-charcoal/70">Wrong Product ID received? (optional)</label>
           <input
             value={state.receivedSkuOverride}
             onChange={(e) => patch({ receivedSkuOverride: e.target.value })}
-            placeholder="SKU actually found in the shipment"
+            placeholder="Product ID actually found in the shipment"
             className="rounded-lg border border-black/15 px-2.5 py-1.5 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
           />
         </div>
@@ -413,7 +413,7 @@ function PurchaseOrderDetailContent() {
   }
 
   const columns = [
-    { key: "sku", header: "SKU", render: (l) => l.skuSnapshot },
+    { key: "sku", header: "Product ID", render: (l) => l.skuSnapshot },
     {
       key: "expectedDate",
       header: "Expected Date",
@@ -499,7 +499,7 @@ function PurchaseOrderDetailContent() {
                   className="grid grid-cols-2 gap-3 rounded-lg border border-black/10 p-3 sm:grid-cols-4"
                 >
                   <div className="col-span-2 flex flex-col gap-1 sm:col-span-1">
-                    <label className="text-xs font-medium text-brand-charcoal/70">SKU</label>
+                    <label className="text-xs font-medium text-brand-charcoal/70">Product ID</label>
                     <p className="truncate rounded-lg border border-transparent px-2.5 py-1.5 text-sm text-brand-charcoal">
                       {original?.skuSnapshot}
                     </p>

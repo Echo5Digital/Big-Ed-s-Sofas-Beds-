@@ -101,7 +101,7 @@ export default function BulkImportUploadStep({ onParsed }) {
           </h2>
           <p className="mt-1 max-w-md text-sm text-brand-charcoal/60">
             Or click anywhere in this box to browse. Use the same format as the Products page&rsquo;s Export button —
-            rows whose SKU matches an existing product update it; every other row creates a new product.
+            rows whose Product ID matches an existing product update it; every other row creates a new product.
           </p>
         </div>
         {!parsing && <Button type="button">Choose CSV File</Button>}

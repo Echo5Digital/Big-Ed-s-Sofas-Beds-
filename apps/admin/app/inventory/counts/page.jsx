@@ -99,7 +99,7 @@ function NewCountForm({ onClose, locations, onCreated }) {
     e.preventDefault();
     setError(null);
     if (lines.length === 0) {
-      setError("Add at least one SKU to count.");
+      setError("Add at least one Product ID to count.");
       return;
     }
     setSubmitting(true);
@@ -138,13 +138,13 @@ function NewCountForm({ onClose, locations, onCreated }) {
 
         {locationId && (
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-brand-charcoal">Add SKUs to count</label>
+            <label className="text-sm font-medium text-brand-charcoal">Add Product IDs to count</label>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-brand-charcoal/40" aria-hidden="true" />
               <input
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="Search by SKU or name"
+                placeholder="Search by Product ID or name"
                 className="w-full rounded-lg border border-black/15 py-2 pl-9 pr-3 text-sm focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
               />
             </div>
@@ -255,7 +255,7 @@ function CountsContent() {
         </Link>
       ),
     },
-    { key: "lineCount", header: "SKUs", render: (r) => r.lines.length },
+    { key: "lineCount", header: "Product IDs", render: (r) => r.lines.length },
     {
       key: "status",
       header: "Status",
@@ -268,7 +268,7 @@ function CountsContent() {
     <div>
       <PageHeader
         title="Cycle Counts"
-        subtitle="Count stock by SKU/location, compare against system quantity, require manager approval for adjustments"
+        subtitle="Count stock by Product ID/location, compare against system quantity, require manager approval for adjustments"
         action={
           <Button icon={PlusCircle} onClick={() => setCreating(true)}>
             New Count
