@@ -26,6 +26,11 @@
   --font-serif-heading: var(--font-lora), Georgia, serif;
 }
 
+html,
+body {
+  overflow-x: hidden;
+}
+
 body {
   background: var(--color-brand-cream);
   color: var(--color-brand-charcoal);
