@@ -11,11 +11,21 @@ const path = require("path");
 const PDFDocument = require("pdfkit");
 
 const OUTPUT_DIR = path.join(__dirname, "..", "..", "admin", "public", "guide");
+const SCREENSHOT_DIR = path.join(OUTPUT_DIR, "screenshots");
+const ECHO5_LOGO = path.join(__dirname, "assets", "echo5-logo.png");
 
 const BRAND_RED = "#8B1A1A";
 const INK = "#222222";
 const MUTED = "#555555";
 const RULE = "#dddddd";
+
+// Echo5 co-branding — kept subtle everywhere except the cover, per the
+// store's own branding guidance: store identity stays primary, Echo5 is the
+// software/technology partner credit, not a second product brand.
+const ECHO5_COVER_BG = "#0b1220";
+const ECHO5_SUPPORT_EMAIL = "sales@echo5digital.com";
+const ECHO5_SUPPORT_PHONE = "+91 88913 28737";
+const FOOTER_TEXT = `Powered by Echo5  |  Technical Support: ${ECHO5_SUPPORT_EMAIL} and ${ECHO5_SUPPORT_PHONE}`;
 
 // --- Content -----------------------------------------------------------
 // Each manual is a title + intro paragraph + a list of sections. Each
@@ -27,6 +37,7 @@ const RULE = "#dddddd";
 const ADMIN_MANUAL = {
   title: "Big Ed's Sofas & Beds",
   subtitle: "Admin Dashboard — User Manual",
+  badgeLabel: "ADMIN USER MANUAL",
   intro:
     "This guide explains every screen in the Admin Dashboard, the website staff use to manage products, stock, orders, purchasing, and store reports. Read it top to bottom once, then keep it handy as a reference. Each section explains what you see on a screen and what you can do there, in plain language.",
   sections: [
@@ -62,6 +73,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Dashboard (Home Screen)",
+      screenshot: "admin-dashboard.png",
       body: "This is the first thing you see after signing in (if you have access to it). It's a read-only overview — nothing here can be edited, it's just information to help you see how the store is doing right now.",
       bullets: [
         "See today's sales total, number of orders, and cash sales.",
@@ -76,6 +88,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Products",
+      screenshot: "admin-products.png",
       body: "This is where every item the store sells is listed and managed — sofas, beds, every color and size. Each product can have one or more variants (for example, the same sofa in different colors), and each variant has its own stock and price.",
       bullets: [
         "See every product with its Product ID (stock code), name, category, price, how much is available to sell, and whether it's Active, Draft, or Archived.",
@@ -89,6 +102,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Adding or Editing a Product",
+      screenshot: "admin-product-new.png",
       body: "Whether you're creating a new product or editing an existing one, you'll fill in the same set of tabs. Take your time — accurate details here are what customers see on the website and what staff see everywhere else.",
       bullets: [
         "General tab — the product's name, web address (auto-filled, editable), Product ID, whether it's Active/Draft/Archived, its description, and its photos/videos. The first photo becomes the main image shown to customers.",
@@ -103,6 +117,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Bulk Import",
+      screenshot: "admin-bulk-import.png",
       body: "Instead of adding products one at a time, you can upload a spreadsheet (CSV file) listing many products at once. The system walks you through four simple steps.",
       bullets: [
         "Step 1 — Upload your CSV file.",
@@ -113,6 +128,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Inventory",
+      screenshot: "admin-inventory.png",
       body: "This page shows how much of each product you actually have, and where. Stock is tracked separately per location (for example, Showroom and Warehouse), and the number shown is always what's truly available to sell right now — it automatically leaves out anything already promised to a customer, damaged, or held back.",
       bullets: [
         "See every product's available stock at each location, plus a suggested reorder amount if it's running low.",
@@ -127,6 +143,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Inventory → Cycle Counts",
+      screenshot: "admin-inventory-counts.png",
       body: "A cycle count is a physical stock check — walking the floor or warehouse and counting what's really there, then comparing it to what the system thinks you have. This catches mistakes before they become a bigger problem.",
       bullets: [
         "Click 'New Count', choose a location, then search for and add the Product IDs you want to count. The system shows what it currently expects for each.",
@@ -137,6 +154,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Inventory → Quarantine",
+      screenshot: "admin-inventory-quarantine.png",
       body: "Quarantine holds stock that can't be sold as-is — usually items returned by a customer in damaged or uncertain condition. Nothing leaves quarantine automatically; a manager always decides what happens to it next.",
       bullets: [
         "See every item sitting in quarantine: what it is, how much, where, its condition, and which return it came from.",
@@ -145,6 +163,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Inventory → In-Transit Transfers",
+      screenshot: "admin-inventory-transfers.png",
       body: "When stock is moved between locations, it's briefly 'in transit' — no longer available where it left from, and not yet available where it's going. This page tracks those in-progress moves.",
       bullets: [
         "The 'In Transit' tab shows transfers that haven't arrived yet. Click 'Mark Received' once the stock physically arrives, to make it available at the new location.",
@@ -154,6 +173,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Inventory → Backorders",
+      screenshot: "admin-inventory-backorders.png",
       body: "Sometimes a customer's order is confirmed even though an item isn't fully in stock yet — the system quietly keeps track of what's still owed. This page is where staff can see that, even though the customer's own order looks completely normal to them.",
       bullets: [
         "See every order still waiting on stock: what's owed, how much, and which order it belongs to.",
@@ -163,6 +183,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Purchase Orders",
+      screenshot: "admin-purchasing.png",
       body: "A Purchase Order (PO) is a formal order you send to a supplier for more stock. POs move through a clear approval process so nothing is sent to a vendor without a manager signing off.",
       bullets: [
         "See all your purchase orders, split into Active and Completed tabs.",
@@ -188,6 +209,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Messages",
+      screenshot: "admin-messages.png",
       body: "Every message a customer sends through the website's Contact page lands here. This is also where customer return requests first arrive, before they're actioned in person at the store.",
       bullets: [
         "Unread and important messages are shown first.",
@@ -198,6 +220,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Suppliers",
+      screenshot: "admin-suppliers.png",
       body: "This is your list of vendors — the companies you order stock from. Keeping this accurate makes creating Purchase Orders faster and more reliable.",
       bullets: [
         "See every supplier's name, contact person, email, and phone number.",
@@ -207,6 +230,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Orders",
+      screenshot: "admin-orders.png",
       body: "Every sale the business makes — whether rung up in-store or placed on the website — shows up here as one Order.",
       bullets: [
         "Switch between All, POS (in-store), and Online using the tabs.",
@@ -219,6 +243,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Payments",
+      screenshot: "admin-payments.png",
       body: "This page is where all money movement in the business is tracked — what's been collected, what's still owed, and what's been refunded.",
       bullets: [
         "See totals for today and this month: money collected, outstanding balances, deposits, refunds, and failed transactions.",
@@ -229,11 +254,13 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Deliveries",
+      screenshot: "admin-deliveries.png",
       body: "This page is reserved for a future feature that will let staff schedule and track deliveries. It isn't active yet — once delivery pricing and scheduling rules are finalized, this page will come to life.",
       bullets: [],
     },
     {
       heading: "Registers",
+      screenshot: "admin-registers.png",
       body: "This page helps managers oversee the cash registers used in the POS app — approving a register that got stuck open, and reviewing the history of every shift.",
       bullets: [
         "If a cashier's shift wasn't closed out properly (e.g. they forgot, or their device had an issue), the register stays locked until a manager Approves or Denies a reopen request here.",
@@ -244,6 +271,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Reports",
+      screenshot: "admin-reports.png",
       body: "Reports pulls together sales, stock, and staff performance into one place, so you can see how the business is doing over a chosen day or month.",
       bullets: [
         "An alerts strip at the top always shows items low on stock, purchase orders due or overdue, and pending return requests — click any alert to jump straight to it.",
@@ -257,6 +285,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Advertisement",
+      screenshot: "admin-advertisement.png",
       body: "Use this page to send a marketing email to your customers — a sale announcement, a new arrival, or any update worth sharing.",
       bullets: [
         "Write your subject and message, with basic formatting (bold, italic, bullet points, emoji) and an optional image.",
@@ -267,6 +296,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Users",
+      screenshot: "admin-users.png",
       body: "This page has two tabs: Staff accounts (people who work for the store) and Customers (people who shop with you, in person or online).",
       bullets: [
         "Staff tab — see every staff account, their roles, and whether they're active. Click 'New User' to create an account (you'll set their name, email, a starting password you share with them directly, and their role). Click 'Manage' on any account to change their roles, set or reset their POS discount PIN, reset their password, deactivate them, or permanently delete their account (only possible if they have no sales credited to them).",
@@ -276,6 +306,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Settings",
+      screenshot: "admin-settings.png",
       body: "A simple personal settings page — right now, this is where you change your own password.",
       bullets: [
         "Enter your current password, then your new password twice to confirm, and save.",
@@ -284,6 +315,7 @@ const ADMIN_MANUAL = {
     },
     {
       heading: "Guide",
+      screenshot: "admin-guide.png",
       body: "This page — Guide — is where you're reading this manual from. It also has the matching manual for the POS app, in case you (or a cashier you're training) ever need it.",
       bullets: [
         "Download the Admin Dashboard manual (this document) as a PDF.",
@@ -296,6 +328,7 @@ const ADMIN_MANUAL = {
 const POS_MANUAL = {
   title: "Big Ed's Sofas & Beds",
   subtitle: "POS (Point of Sale) — Cashier User Manual",
+  badgeLabel: "POS USER MANUAL",
   intro:
     "This guide explains how to use the in-store checkout system (POS) — ringing up sales, taking payments, handling returns, and opening/closing the cash register. It's written for anyone working the register, with no assumptions about prior experience. Read it once fully, then keep it nearby while you're learning the ropes.",
   sections: [
@@ -310,6 +343,7 @@ const POS_MANUAL = {
     },
     {
       heading: "Opening Your Register",
+      screenshot: "pos-open-register.png",
       body: "Before you can ring up any sale, you need to open a register for your shift. This is how the system knows which drawer you're working from and keeps an accurate cash count for the day.",
       bullets: [
         "Count the cash already in the drawer before you start.",
@@ -330,6 +364,7 @@ const POS_MANUAL = {
     },
     {
       heading: "Ringing Up a Sale — Finding Products",
+      screenshot: "pos-checkout-search.png",
       body: "The main screen is split into a product search area and a cart. This is where you spend most of your time at the register.",
       bullets: [
         "Type a product name or Product ID into the search box, or scan a barcode — matching products appear as you type.",
@@ -366,6 +401,7 @@ const POS_MANUAL = {
     },
     {
       heading: "The Cart",
+      screenshot: "pos-cart.png",
       body: "This shows everything the customer is buying, and is where you finish the sale.",
       bullets: [
         "Use the + and − buttons to change the quantity of any item (you can't go above how much is actually in stock).",
@@ -409,6 +445,7 @@ const POS_MANUAL = {
     },
     {
       heading: "Returns & Exchanges",
+      screenshot: "pos-returns.png",
       body: "Use this when a customer wants to return an item, swap it for something else, or both. Click 'Returns' in the top bar to start.",
       bullets: [
         "Step 1: Find the customer's original order by receipt number, order number, or phone.",
@@ -434,29 +471,134 @@ const POS_MANUAL = {
 
 // --- PDF rendering -------------------------------------------------------
 
+// Printed at the bottom of every page (cover included) — kept small and
+// muted so the store's own branding stays the visually dominant element;
+// this is a technology-partner credit line, not a second logo treatment.
+function drawFooter(doc) {
+  const y = doc.page.height - doc.page.margins.bottom + 18;
+  const width = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+  const savedX = doc.x;
+  const savedY = doc.y;
+  doc
+    .fontSize(7.5)
+    .font("Helvetica")
+    .fillColor(MUTED)
+    .text(FOOTER_TEXT, doc.page.margins.left, y, { width, height: 20, align: "center", lineBreak: false });
+  // .text() moves doc.x/doc.y to just past what it drew — restore them so
+  // drawing the footer never perturbs the caller's own layout position
+  // (and can't itself trigger pdfkit's auto page-break-on-overflow logic,
+  // which would re-fire this same pageAdded listener and recurse forever).
+  doc.x = savedX;
+  doc.y = savedY;
+}
+
+// Fits an image to a max width/height box without distorting its aspect
+// ratio, returning the draw size so callers can also reserve vertical space.
+function fitImage(doc, imagePath, maxWidth, maxHeight) {
+  const img = doc.openImage(imagePath);
+  const scale = Math.min(maxWidth / img.width, maxHeight / img.height, 1);
+  return { width: img.width * scale, height: img.height * scale };
+}
+
 function renderManual(manual, outputPath) {
   const doc = new PDFDocument({ size: "LETTER", margin: 54 });
   const stream = fs.createWriteStream(outputPath);
   doc.pipe(stream);
+  doc.on("pageAdded", () => drawFooter(doc));
 
-  // Cover
-  doc.fontSize(12).fillColor(MUTED).text(manual.title.toUpperCase(), { align: "center" });
-  doc.moveDown(2);
-  doc.fontSize(26).fillColor(INK).font("Helvetica-Bold").text(manual.subtitle, { align: "center" });
-  doc.moveDown(1);
+  const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+
+  // --- Cover: dark co-branded card, matching the approved Echo5 mockup ---
+  doc.rect(0, 0, doc.page.width, doc.page.height).fill(ECHO5_COVER_BG);
+
+  // "Software & technology partner" label + Echo5 logo, top-left — subtle,
+  // credits the build without competing with the store's own branding below.
   doc
-    .fontSize(11)
-    .font("Helvetica")
-    .fillColor(MUTED)
-    .text(manual.intro, { align: "center", width: doc.page.width - doc.page.margins.left - doc.page.margins.right });
-  doc.moveDown(2);
+    .fontSize(8)
+    .font("Helvetica-Bold")
+    .fillColor("#8d97ad")
+    .text("SOFTWARE & TECHNOLOGY PARTNER", doc.page.margins.left, doc.page.margins.top, {
+      characterSpacing: 0.6,
+    });
+  const logoSize = fitImage(doc, ECHO5_LOGO, 90, 44);
+  doc.image(ECHO5_LOGO, doc.page.margins.left, doc.page.margins.top + 16, logoSize);
+
+  // Manual-type badge, top-right (e.g. "POS USER MANUAL" / "ADMIN USER MANUAL").
+  const badgeText = manual.badgeLabel || "USER MANUAL";
+  doc.fontSize(9).font("Helvetica-Bold");
+  const badgeTextWidth = doc.widthOfString(badgeText);
+  const badgePadX = 10;
+  const badgeWidth = badgeTextWidth + badgePadX * 2;
+  const badgeX = doc.page.width - doc.page.margins.right - badgeWidth;
+  const badgeY = doc.page.margins.top;
+  doc.roundedRect(badgeX, badgeY, badgeWidth, 20, 10).fill("#1d3b2a");
+  doc.fillColor("#4ade80").text(badgeText, badgeX + badgePadX, badgeY + 5.5);
+
   doc
-    .moveTo(doc.page.margins.left + 100, doc.y)
-    .lineTo(doc.page.width - doc.page.margins.right - 100, doc.y)
-    .strokeColor(BRAND_RED)
-    .lineWidth(2)
+    .moveTo(doc.page.margins.left, doc.page.margins.top + 90)
+    .lineTo(doc.page.width - doc.page.margins.right, doc.page.margins.top + 90)
+    .strokeColor("#243049")
+    .lineWidth(1)
     .stroke();
 
+  // Centered title block.
+  const titleBlockY = doc.page.height / 2 - 90;
+  doc
+    .fontSize(13)
+    .font("Helvetica-Bold")
+    .fillColor("#e2b93b")
+    .text(manual.title.toUpperCase(), doc.page.margins.left, titleBlockY, { align: "center", width: contentWidth });
+  doc.moveDown(0.8);
+  const [manualKind, manualAudience] = manual.subtitle.split("—").map((s) => s.trim());
+  doc
+    .fontSize(24)
+    .font("Helvetica-Bold")
+    .fillColor("#ffffff")
+    .text(manualKind, { align: "center", width: contentWidth });
+  if (manualAudience) {
+    doc.moveDown(0.3);
+    doc
+      .fontSize(13)
+      .font("Helvetica")
+      .fillColor("#9aa4bb")
+      .text(manualAudience, { align: "center", width: contentWidth });
+  }
+
+  doc
+    .moveTo(doc.page.margins.left, doc.page.height / 2 + 70)
+    .lineTo(doc.page.width - doc.page.margins.right, doc.page.height / 2 + 70)
+    .strokeColor("#243049")
+    .lineWidth(1)
+    .stroke();
+
+  // Support box, bottom of the cover.
+  const boxY = doc.page.height - doc.page.margins.bottom - 150;
+  const boxHeight = 110;
+  doc.roundedRect(doc.page.margins.left, boxY, contentWidth, boxHeight, 10).fill("#141d33");
+  doc
+    .fontSize(12)
+    .font("Helvetica-Bold")
+    .fillColor("#ffffff")
+    .text("Need Help?", doc.page.margins.left + 20, boxY + 18);
+  doc
+    .fontSize(10)
+    .font("Helvetica")
+    .fillColor("#9aa4bb")
+    .text("For technical support, contact our support team:", doc.page.margins.left + 20, boxY + 40);
+  doc
+    .fontSize(11)
+    .font("Helvetica-Bold")
+    .fillColor("#ffffff")
+    .text(ECHO5_SUPPORT_EMAIL, doc.page.margins.left + 20, boxY + 60);
+  doc
+    .fontSize(9)
+    .font("Helvetica")
+    .fillColor("#6b7694")
+    .text("Powered by Echo5", doc.page.margins.left + 20, boxY + boxHeight - 24);
+
+  drawFooter(doc);
+
+  // --- Section pages -------------------------------------------------
   for (const section of manual.sections) {
     doc.addPage();
     doc.fontSize(18).font("Helvetica-Bold").fillColor(BRAND_RED).text(section.heading);
@@ -470,9 +612,7 @@ function renderManual(manual, outputPath) {
     doc.moveDown(0.8);
 
     if (section.body) {
-      doc.fontSize(11).font("Helvetica").fillColor(INK).text(section.body, {
-        width: doc.page.width - doc.page.margins.left - doc.page.margins.right,
-      });
+      doc.fontSize(11).font("Helvetica").fillColor(INK).text(section.body, { width: contentWidth });
       doc.moveDown(0.8);
     }
 
@@ -482,10 +622,29 @@ function renderManual(manual, outputPath) {
       doc.font("Helvetica");
       for (const bullet of section.bullets) {
         doc.fontSize(10.5).fillColor(INK).text(`•  ${bullet}`, {
-          width: doc.page.width - doc.page.margins.left - doc.page.margins.right - 10,
+          width: contentWidth - 10,
           indent: 10,
         });
         doc.moveDown(0.35);
+      }
+    }
+
+    if (section.screenshot) {
+      const imagePath = path.join(SCREENSHOT_DIR, section.screenshot);
+      if (fs.existsSync(imagePath)) {
+        let maxImgHeight = doc.page.height - doc.page.margins.bottom - 40 - doc.y;
+        if (maxImgHeight < 180) {
+          doc.addPage();
+          maxImgHeight = doc.page.height - doc.page.margins.bottom - 40 - doc.y;
+        }
+        const size = fitImage(doc, imagePath, contentWidth, maxImgHeight);
+        doc.moveDown(0.5);
+        doc
+          .rect(doc.x, doc.y, size.width, size.height)
+          .strokeColor(RULE)
+          .lineWidth(1)
+          .stroke();
+        doc.image(imagePath, doc.x, doc.y, size);
       }
     }
   }
