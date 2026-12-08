@@ -156,6 +156,12 @@ export default function RoomPackagesPage() {
               <PackageProductCard key={pkg.name} pkg={pkg} />
             ))}
           </div>
+
+          <div className="mt-8 flex justify-center">
+            <Button href="/shop" variant="outline" size="md">
+              View More Furniture
+            </Button>
+          </div>
         </Container>
       </section>
 
@@ -182,6 +188,12 @@ export default function RoomPackagesPage() {
             {fiveRoomPackages.map((pkg) => (
               <PackageProductCard key={pkg.name} pkg={pkg} />
             ))}
+          </div>
+
+          <div className="mt-8 flex justify-center">
+            <Button href="/shop" variant="outline" size="md">
+              View More Furniture
+            </Button>
           </div>
         </Container>
       </section>
