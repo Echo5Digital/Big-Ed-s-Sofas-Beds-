@@ -1,8 +1,14 @@
+// Reads `params` directly in generateMetadata and the page body — opts out
+// of instant navigation, matching app/shop/[...slug]/page.jsx and
+// app/search/page.jsx.
+export const instant = false;
+
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { Calendar, Clock, ArrowLeft } from "lucide-react";
 import Container from "@/components/ui/Container";
+import Button from "@/components/ui/Button";
 import { blogPosts } from "@/lib/mock-data/blog";
 import { getSiteUrl } from "@/lib/siteUrl";
 import { buildOrganizationNode } from "@/lib/structuredData";
@@ -18,8 +24,9 @@ export async function generateMetadata({ params }) {
     return { title: "Article Not Found | Big Ed's Sofas & Beds" };
   }
   return {
-    title: `${post.title} | Big Ed's Sofas & Beds Blog`,
+    title: post.seoTitle || `${post.title} | Big Ed's Sofas & Beds Blog`,
     description: post.excerpt,
+    keywords: post.keywords,
     alternates: { canonical: `/blog/${slug}` },
   };
 }
@@ -52,6 +59,119 @@ function formatDate(dateString) {
   });
 }
 
+function BodyBlock({ block }) {
+  switch (block.type) {
+    case "heading": {
+      const Tag = block.level === 3 ? "h3" : "h2";
+      return (
+        <Tag
+          className={
+            block.level === 3
+              ? "font-display text-lg font-bold text-brand-charcoal sm:text-xl"
+              : "font-display text-xl font-bold text-brand-charcoal sm:text-2xl"
+          }
+        >
+          {block.text}
+        </Tag>
+      );
+    }
+    case "list": {
+      const ListTag = block.ordered ? "ol" : "ul";
+      return (
+        <ListTag
+          className={`${
+            block.ordered ? "list-decimal" : "list-disc"
+          } space-y-2 pl-5 text-sm leading-relaxed text-brand-charcoal/80 sm:text-base`}
+        >
+          {block.items.map((item, itemIndex) => {
+            const label = typeof item === "string" ? item : item.label;
+            const subItems = typeof item === "string" ? null : item.items;
+            return (
+              <li key={itemIndex}>
+                {label}
+                {subItems && (
+                  <ul className="mt-2 list-disc space-y-2 pl-5">
+                    {subItems.map((subItem, subIndex) => (
+                      <li key={subIndex}>{subItem}</li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ListTag>
+      );
+    }
+    case "image":
+      return (
+        <div className="relative aspect-16/9 w-full overflow-hidden rounded-2xl bg-brand-cream">
+          <Image
+            src={block.src}
+            alt={block.alt || ""}
+            fill
+            sizes="(max-width: 1024px) 100vw, 768px"
+            className="object-cover"
+          />
+        </div>
+      );
+    case "table":
+      return (
+        <div className="flex flex-col gap-2">
+          {block.caption && (
+            <p className="text-sm font-semibold text-brand-charcoal">{block.caption}</p>
+          )}
+          <div className="w-full overflow-x-auto rounded-xl border border-brand-charcoal/10">
+            <table className="w-full min-w-120 border-collapse text-left text-sm sm:text-base">
+              <thead>
+                <tr className="bg-brand-cream">
+                  {block.headers.map((header, headerIndex) => (
+                    <th
+                      key={headerIndex}
+                      className="border-b border-brand-charcoal/10 px-4 py-3 font-display font-semibold text-brand-charcoal"
+                    >
+                      {header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map((row, rowIndex) => (
+                  <tr key={rowIndex} className="odd:bg-white even:bg-brand-cream/40">
+                    {row.map((cell, cellIndex) => (
+                      <td
+                        key={cellIndex}
+                        className="border-b border-brand-charcoal/10 px-4 py-3 text-brand-charcoal/80 last:border-b-0"
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    case "cta":
+      return (
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          {block.items.map((item, itemIndex) => (
+            <Button key={itemIndex} href={item.href} variant={itemIndex === 0 ? "primary" : "outline"}>
+              {item.label}
+            </Button>
+          ))}
+        </div>
+      );
+    case "paragraph":
+    default:
+      return (
+        <p className="whitespace-pre-line text-sm leading-relaxed text-brand-charcoal/80 sm:text-base">
+          {block.text}
+        </p>
+      );
+  }
+}
+
 export default async function BlogPostPage({ params }) {
   const { slug } = await params;
   const post = blogPosts.find((p) => p.slug === slug);
@@ -81,15 +201,9 @@ export default async function BlogPostPage({ params }) {
           </span>
         </div>
 
-        <div className="relative mt-6 aspect-16/9 w-full overflow-hidden rounded-2xl bg-brand-cream">
-          <Image src={post.image} alt="" fill sizes="(max-width: 1024px) 100vw, 768px" className="object-cover" />
-        </div>
-
-        <div className="mt-8 flex flex-col gap-4">
-          {post.body.map((paragraph, index) => (
-            <p key={index} className="text-sm leading-relaxed text-brand-charcoal/80 sm:text-base">
-              {paragraph}
-            </p>
+        <div className="mt-8 flex flex-col gap-5">
+          {post.body.map((block, index) => (
+            <BodyBlock key={index} block={block} />
           ))}
         </div>
 
