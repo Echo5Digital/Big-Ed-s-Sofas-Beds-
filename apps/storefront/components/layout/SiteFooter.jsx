@@ -91,7 +91,7 @@ export default function SiteFooter({ categories }) {
             alt={siteConfig.logo.alt}
             width={siteConfig.logo.width}
             height={siteConfig.logo.height}
-            className="-ml-1.5 h-28 w-auto shrink-0 sm:ml-0 sm:h-16"
+            className="-ml-1.5 h-28 w-auto shrink-0 sm:ml-0 sm:h-24"
           />
           <p className="text-[11px] font-medium tracking-[0.16em] text-balance text-brand-gold/80 sm:text-wrap sm:text-xs sm:font-normal sm:tracking-wide sm:text-white/50">
             QUALITY FURNITURE&nbsp;&bull; COMFORT FOR LIFE

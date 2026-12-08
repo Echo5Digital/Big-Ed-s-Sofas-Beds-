@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Calendar, Clock } from "lucide-react";
 import Container from "@/components/ui/Container";
-import PageHero from "@/components/ui/PageHero";
+import BlogPageHero from "@/components/blog/BlogPageHero";
 import { blogPosts } from "@/lib/mock-data/blog";
 
 export const metadata = {
@@ -22,7 +22,7 @@ function formatDate(dateString) {
 export default function BlogIndexPage() {
   return (
     <div className="pb-10">
-      <PageHero
+      <BlogPageHero
         title="Furniture Care & Buying Guides"
         subtitle="Practical tips for choosing, measuring, and caring for furniture and mattresses."
       />

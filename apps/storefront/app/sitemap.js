@@ -5,6 +5,13 @@ import { blogPosts } from "@/lib/mock-data/blog";
 const STATIC_ROUTES = [
   { path: "/", changeFrequency: "daily", priority: 1 },
   { path: "/shop", changeFrequency: "daily", priority: 0.9 },
+  { path: "/shop/room-packages", changeFrequency: "weekly", priority: 0.7 },
+  { path: "/shop/pluto-deluxe-whole-home-edition", changeFrequency: "weekly", priority: 0.6 },
+  { path: "/shop/lotus-navy-3-room-package", changeFrequency: "weekly", priority: 0.6 },
+  { path: "/shop/ivory-cream-boucle-hot-deals-package", changeFrequency: "weekly", priority: 0.6 },
+  { path: "/shop/complete-home-package", changeFrequency: "weekly", priority: 0.6 },
+  { path: "/shop/signature-living-package", changeFrequency: "weekly", priority: 0.6 },
+  { path: "/shop/ultimate-home-collection", changeFrequency: "weekly", priority: 0.6 },
   { path: "/deals", changeFrequency: "daily", priority: 0.8 },
   { path: "/grand-opening-sale", changeFrequency: "daily", priority: 0.8 },
   { path: "/financing", changeFrequency: "monthly", priority: 0.5 },
