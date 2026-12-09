@@ -114,6 +114,45 @@ body {
   animation: account-glow-pulse 4s ease-in-out infinite;
 }
 
+/* One-shot "this is interactive" tease for the /areas/cypress bedroom/sofa
+   cards (app/areas/cypress/SwapRevealCard.jsx) — plays once when the card
+   first scrolls into view, giving the image a brief shrink-and-spring (scaleY
+   from the top) that hints it collapses on hover, before the user ever
+   touches it. transform-origin is set inline (top) since that varies with
+   where the element sits in the page. */
+@keyframes image-tease {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  40% {
+    transform: scaleY(0.88);
+  }
+  65% {
+    transform: scaleY(1.03);
+  }
+}
+
+.animate-image-tease {
+  animation: image-tease 0.8s ease-in-out 0.3s 1;
+}
+
+/* Per-word scroll-in reveal (app/areas/cypress/BlurInText.jsx) — mirrors
+   Magic UI's TextAnimate animation="blurInUp": each word blurs in while
+   rising a few px, staggered word-by-word via animationDelay in JS. */
+@keyframes blur-in-up {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
 @layer utilities {
   .promo-ticker-track {
     animation: promo-ticker-scroll 36s linear infinite;

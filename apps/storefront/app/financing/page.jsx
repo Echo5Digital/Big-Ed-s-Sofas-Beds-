@@ -1,6 +1,6 @@
 import { CheckCircle2, HelpCircle, ListChecks, ShieldQuestion } from "lucide-react";
 import Container from "@/components/ui/Container";
-import PageHero from "@/components/ui/PageHero";
+import FinancingPageHero from "@/components/ui/FinancingPageHero";
 import Button from "@/components/ui/Button";
 import { siteConfig } from "@/lib/mock-data/site-config";
 
@@ -146,11 +146,14 @@ const faqs = [
 
 function SectionHeading({ icon: Icon, eyebrow, children }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2.5">
       {eyebrow && (
-        <span className="text-xs font-semibold tracking-[0.14em] text-brand-red uppercase">
-          {eyebrow}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="h-px w-8 bg-brand-red" aria-hidden="true" />
+          <span className="text-xs font-semibold tracking-[0.14em] text-brand-red uppercase">
+            {eyebrow}
+          </span>
+        </div>
       )}
       <div className="flex items-center gap-3">
         {Icon && (
@@ -168,7 +171,7 @@ function SectionHeading({ icon: Icon, eyebrow, children }) {
 
 function InfoCard({ title, items, Icon }) {
   return (
-    <div className="rounded-lg border border-brand-charcoal/12 bg-white p-6 shadow-sm sm:p-7">
+    <div className="rounded-xl border border-brand-charcoal/10 bg-brand-cream/60 p-6 sm:p-7">
       <p className="font-display text-sm font-semibold text-brand-charcoal">{title}</p>
       <ul className="mt-4 flex flex-col gap-3">
         {items.map((item) => (
@@ -184,16 +187,15 @@ function InfoCard({ title, items, Icon }) {
 
 export default function FinancingPage() {
   return (
-    <div className="pb-16 sm:pb-20">
-      <PageHero
-        showMascot={false}
+    <div className="bg-brand-cream pb-16 sm:pb-20">
+      <FinancingPageHero
         title="No Credit Check Furniture Financing in Houston"
         subtitle="Need furniture for your home but prefer not to pay the entire amount upfront? Big Ed's Sofas & Beds offers a no-credit-check payment option for customers exploring ways to pay for furniture over time."
       />
 
-      <Container className="mt-14 flex flex-col gap-16 sm:mt-16 sm:gap-20">
+      <Container className="mt-14 flex flex-col gap-10 sm:mt-16 sm:gap-12">
         {/* Intro */}
-        <section className="mx-auto w-full max-w-3xl text-center">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <p className="text-sm leading-relaxed text-brand-charcoal/75 sm:text-base">
             If you are searching for no-credit-check furniture financing, you probably have a few
             important questions. Does the application involve a traditional credit check? Can you
@@ -215,10 +217,8 @@ export default function FinancingPage() {
           </div>
         </section>
 
-        <div className="mx-auto h-px w-full max-w-3xl bg-brand-charcoal/10" aria-hidden="true" />
-
         {/* What does no-credit-check mean */}
-        <section className="mx-auto w-full max-w-3xl">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <SectionHeading eyebrow="Understanding the option">
             What Does No-Credit-Check Furniture Financing Mean?
           </SectionHeading>
@@ -246,7 +246,7 @@ export default function FinancingPage() {
         </section>
 
         {/* Guaranteed approval */}
-        <section className="mx-auto w-full max-w-3xl">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <SectionHeading eyebrow="Set clear expectations">
             Does No Credit Check Mean Guaranteed Approval?
           </SectionHeading>
@@ -265,7 +265,7 @@ export default function FinancingPage() {
         </section>
 
         {/* Take furniture home */}
-        <section className="mx-auto w-full max-w-3xl">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <SectionHeading eyebrow="Delivery timing">
             Can You Take Furniture Home and Pay Over Time?
           </SectionHeading>
@@ -294,7 +294,7 @@ export default function FinancingPage() {
         </section>
 
         {/* Total cost */}
-        <section className="mx-auto w-full max-w-3xl">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <SectionHeading eyebrow="Know the full cost">How Much Will You Pay in Total?</SectionHeading>
           <div className="mt-5 flex flex-col gap-4 text-sm leading-relaxed text-brand-charcoal/75 sm:text-base">
             <p>
@@ -310,11 +310,11 @@ export default function FinancingPage() {
             <p>Before accepting an offer, request a clear breakdown of the following:</p>
           </div>
 
-          <div className="mt-6 overflow-hidden rounded-lg border border-brand-charcoal/12 bg-white shadow-sm">
+          <div className="mt-6 overflow-hidden rounded-xl border border-brand-charcoal/10 bg-brand-cream/60">
             <div className="overflow-x-auto">
               <table className="w-full min-w-130 border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-brand-charcoal/12 bg-brand-charcoal/[0.03]">
+                  <tr className="border-b border-brand-charcoal/12 bg-brand-charcoal/4">
                     <th
                       scope="col"
                       className="px-5 py-3.5 font-display text-sm font-semibold text-brand-charcoal sm:px-6"
@@ -354,7 +354,7 @@ export default function FinancingPage() {
         </section>
 
         {/* Ownership */}
-        <section className="mx-auto w-full max-w-3xl">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <SectionHeading eyebrow="Ownership terms">
             When Do You Actually Own the Furniture?
           </SectionHeading>
@@ -383,7 +383,7 @@ export default function FinancingPage() {
         </section>
 
         {/* Process steps */}
-        <section className="mx-auto w-full max-w-3xl">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <SectionHeading eyebrow="What to expect">
             How Does the Furniture Financing Process Work?
           </SectionHeading>
@@ -397,7 +397,7 @@ export default function FinancingPage() {
             {steps.map((step, index) => (
               <li
                 key={step.title}
-                className="flex gap-4 rounded-lg border border-brand-charcoal/12 bg-white p-5 shadow-sm sm:p-6"
+                className="flex gap-4 rounded-xl border border-brand-charcoal/10 bg-brand-cream/60 p-5 sm:p-6"
               >
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-charcoal font-display text-sm font-semibold text-white">
                   {index + 1}
@@ -421,7 +421,7 @@ export default function FinancingPage() {
         </section>
 
         {/* Checklist */}
-        <section className="mx-auto w-full max-w-3xl">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <SectionHeading icon={ListChecks} eyebrow="Before you apply">
             Questions to Ask Before Choosing Furniture Financing
           </SectionHeading>
@@ -433,7 +433,7 @@ export default function FinancingPage() {
             Use this checklist when speaking with the store or financing provider:
           </p>
 
-          <div className="mt-6 rounded-lg border border-brand-charcoal/12 bg-white p-6 shadow-sm sm:p-7">
+          <div className="mt-6 rounded-xl border border-brand-charcoal/10 bg-brand-cream/60 p-6 sm:p-7">
             <ul className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
               {checklist.map((item) => (
                 <li
@@ -454,7 +454,7 @@ export default function FinancingPage() {
         </section>
 
         {/* Furniture categories */}
-        <section className="mx-auto w-full max-w-5xl">
+        <section className="mx-auto w-full max-w-5xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <div className="mx-auto max-w-3xl text-center">
             <SectionHeading eyebrow="Browse the showroom">
               What Furniture Can You Explore at Big Ed&rsquo;s?
@@ -475,7 +475,7 @@ export default function FinancingPage() {
             {furnitureCategories.map((category) => (
               <div
                 key={category.title}
-                className="flex flex-col rounded-lg border border-brand-charcoal/12 bg-white p-6 shadow-sm"
+                className="flex flex-col rounded-xl border border-brand-charcoal/10 bg-brand-cream/60 p-6"
               >
                 <h3 className="font-display text-base font-semibold text-brand-charcoal">
                   {category.title}
@@ -490,7 +490,7 @@ export default function FinancingPage() {
             ))}
           </div>
 
-          <div className="mx-auto mt-6 max-w-3xl rounded-lg border border-brand-charcoal/12 bg-white p-6 shadow-sm sm:p-7">
+          <div className="mx-auto mt-6 max-w-3xl rounded-xl border border-brand-charcoal/10 bg-brand-cream/60 p-6 sm:p-7">
             <h3 className="font-display text-base font-semibold text-brand-charcoal">
               Three-Room and Five-Room Furniture Packages
             </h3>
@@ -516,13 +516,13 @@ export default function FinancingPage() {
         </section>
 
         {/* FAQ */}
-        <section className="mx-auto w-full max-w-3xl">
+        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-brand-charcoal/10 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.14)] sm:p-10">
           <SectionHeading icon={HelpCircle} eyebrow="Common questions">
             Frequently Asked Questions
           </SectionHeading>
-          <div className="mt-6 flex flex-col divide-y divide-brand-charcoal/10 rounded-lg border border-brand-charcoal/12 bg-white shadow-sm">
+          <div className="mt-6 flex flex-col divide-y divide-brand-charcoal/10 rounded-xl border border-brand-charcoal/10 bg-brand-cream/60">
             {faqs.map((faq, index) => (
-              <details key={faq.question} className="group px-6 py-1.5">
+              <details key={faq.question} name="financing-faq" className="group px-6 py-1.5">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3.5 font-semibold text-brand-charcoal marker:content-none">
                   <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-charcoal/8 text-xs font-bold text-brand-red">
                     {index + 1}
