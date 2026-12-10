@@ -159,6 +159,7 @@ export default function FiveRoomPackagesPage() {
       <RoomPackagesHero
         title="Five-Room Furniture Packages for Your Home"
         subtitle="Furnishing several rooms in your home? Big Ed's Sofas & Beds offers five-room furniture package options that bring together furniture for multiple living spaces. From comfortable living room seating to bedroom sets, dining furniture and additional essentials, explore combinations designed to help you furnish more of your home."
+        image="/5_room_package.webp"
       />
 
       {/* Intro / explore packages */}

@@ -8,11 +8,14 @@ import Container from "@/components/ui/Container";
 // lighter gradient suffices (vs. a heavier scrim fighting a bright photo). A
 // min-height floor keeps the banner from ever getting too short to read on
 // very narrow/short phone viewports where the 3:1 ratio would be shallow.
-export default function RoomPackagesHero({ title, subtitle }) {
+// image is opt-in (defaults to the hub page's banner) — the 3-room/5-room
+// pages pass their own same-ratio banners (3_room_package.webp,
+// 5_room_package.webp), which share the same dark-left-panel layout.
+export default function RoomPackagesHero({ title, subtitle, image = "/Room_Packages_BigED.webp" }) {
   return (
     <section className="relative min-h-80 overflow-hidden bg-brand-charcoal sm:aspect-3/1 sm:min-h-0">
       <Image
-        src="/Room_Packages_BigED.webp"
+        src={image}
         alt=""
         fill
         priority

@@ -160,6 +160,7 @@ export default function ThreeRoomPackagesPage() {
       <RoomPackagesHero
         title="Three-Room Furniture Packages for Your Home"
         subtitle="Furnishing three rooms at once? Explore furniture packages from Big Ed's Sofas & Beds and find a combination that suits your home. From comfortable living room seating to bedroom essentials and dining furniture, these packages bring multiple spaces together in one convenient selection."
+        image="/3_room_package.webp"
       />
 
       {/* Intro / explore packages */}
