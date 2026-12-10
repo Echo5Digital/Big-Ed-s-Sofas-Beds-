@@ -44,21 +44,21 @@ const fiveRoomPackages = [
   {
     name: "The Complete Home Package",
     price: 4499,
-    image: "/5-room-2.webp",
+    image: "/5-room_big_ed.webp",
     href: "/shop/complete-home-package",
     roomCount: 5,
   },
   {
     name: "The Signature Living Package",
     price: 4899,
-    image: "/5-room-1.webp",
+    image: "/5-room_big_ed-2.webp",
     href: "/shop/signature-living-package",
     roomCount: 5,
   },
   {
     name: "The Ultimate Home Collection",
     price: 5499,
-    image: "/5-room-3.webp",
+    image: "/5-room_big_ed-3.webp",
     href: "/shop/ultimate-home-collection",
     roomCount: 5,
   },
@@ -186,7 +186,7 @@ export default function RoomPackagesPage() {
 
           <div className="mt-8 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-3">
             {fiveRoomPackages.map((pkg) => (
-              <PackageProductCard key={pkg.name} pkg={pkg} />
+              <PackageProductCard key={pkg.name} pkg={pkg} imageFit="contain" />
             ))}
           </div>
 

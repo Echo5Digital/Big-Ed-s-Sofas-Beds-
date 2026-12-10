@@ -16,10 +16,14 @@ import Price from "@/components/ui/Price";
 // are already busy multi-room collages with their own baked-in room labels,
 // so a second overlay on top just competed with them instead of adding
 // anything.
-export default function PackageProductCard({ pkg }) {
+export default function PackageProductCard({ pkg, showBadge = true, imageFit = "cover" }) {
   return (
     <div className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-brand-charcoal/10 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-brand-gold/60 hover:shadow-[0_24px_48px_-20px_rgba(23,23,23,0.35)]">
-      <div className="relative aspect-square shrink-0 overflow-hidden bg-brand-cream">
+      <div
+        className={`relative shrink-0 overflow-hidden bg-brand-cream ${
+          imageFit === "contain" ? "aspect-video" : "aspect-square"
+        }`}
+      >
         <Link
           href={pkg.href}
           className="absolute inset-0 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-red"
@@ -34,9 +38,11 @@ export default function PackageProductCard({ pkg }) {
           />
         </Link>
 
-        <span className="pointer-events-none absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-brand-charcoal px-2 py-1 text-[9px] font-bold tracking-wide text-white uppercase shadow-sm sm:left-2.5 sm:top-2.5 sm:px-2.5 sm:text-[10px]">
-          {pkg.roomCount}-Room Package
-        </span>
+        {showBadge && (
+          <span className="pointer-events-none absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-brand-charcoal px-2 py-1 text-[9px] font-bold tracking-wide text-white uppercase shadow-sm sm:left-2.5 sm:top-2.5 sm:px-2.5 sm:text-[10px]">
+            {pkg.roomCount}-Room Package
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 p-3.5 sm:p-4">
