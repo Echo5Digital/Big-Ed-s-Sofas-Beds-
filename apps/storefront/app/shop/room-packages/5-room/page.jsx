@@ -159,7 +159,8 @@ export default function FiveRoomPackagesPage() {
       <RoomPackagesHero
         title="Five-Room Furniture Packages for Your Home"
         subtitle="Furnishing several rooms in your home? Big Ed's Sofas & Beds offers five-room furniture package options that bring together furniture for multiple living spaces. From comfortable living room seating to bedroom sets, dining furniture and additional essentials, explore combinations designed to help you furnish more of your home."
-        image="/5_room_package.webp"
+        image="/Big_ED_5_room_package.webp"
+        overlayVariant="strong"
       />
 
       {/* Intro / explore packages */}
@@ -223,70 +224,119 @@ export default function FiveRoomPackagesPage() {
             </p>
           </div>
 
-          <div className="mt-8 overflow-hidden rounded-2xl border border-brand-charcoal/10 bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-230 border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-brand-charcoal/10 bg-brand-charcoal text-white">
-                    <th scope="col" className="px-5 py-4 font-display text-sm font-semibold sm:px-6">
-                      Package
-                    </th>
-                    <th scope="col" className="px-5 py-4 font-display text-sm font-semibold sm:px-6">
-                      Living Room
-                    </th>
-                    <th scope="col" className="px-5 py-4 font-display text-sm font-semibold sm:px-6">
-                      Master Bedroom
-                    </th>
-                    <th scope="col" className="px-5 py-4 font-display text-sm font-semibold sm:px-6">
-                      Additional Rooms
-                    </th>
-                    <th scope="col" className="px-5 py-4 font-display text-sm font-semibold sm:px-6">
-                      Price
-                    </th>
-                    <th scope="col" className="px-5 py-4 font-display text-sm font-semibold sm:px-6">
-                      <span className="sr-only">View Package</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-brand-charcoal/10">
-                  {comparisonRows.map((row, index) => (
-                    <tr
-                      key={row.package}
-                      className={index % 2 === 1 ? "bg-brand-cream/40" : undefined}
+          {/* Phones: each package is a tap-to-expand card (same details/summary
+              accordion pattern as FaqSection) so the room-by-room breakdown is
+              still reachable without forcing a wide scrollable table. sm+
+              swaps to the original full comparison table. */}
+          <div className="mt-8 flex flex-col gap-3 sm:hidden">
+            {comparisonRows.map((row) => (
+              <details
+                key={row.package}
+                className="group overflow-hidden rounded-2xl border border-brand-charcoal/10 bg-white shadow-sm open:border-brand-red/30"
+              >
+                <summary className="flex cursor-pointer list-none items-center gap-3 p-4 marker:content-none">
+                  <div className="flex-1">
+                    <Link
+                      href={row.href}
+                      className="font-semibold text-brand-charcoal hover:text-brand-red-dark hover:underline"
                     >
-                      <td className="px-5 py-4 align-top sm:px-6">
-                        <Link
-                          href={row.href}
-                          className="font-semibold text-brand-charcoal hover:text-brand-red-dark hover:underline"
-                        >
-                          {row.package}
-                        </Link>
-                      </td>
-                      <td className="px-5 py-4 align-top text-brand-charcoal/75 sm:px-6">
-                        {row.livingRoom}
-                      </td>
-                      <td className="px-5 py-4 align-top text-brand-charcoal/75 sm:px-6">
-                        {row.masterBedroom}
-                      </td>
-                      <td className="px-5 py-4 align-top text-brand-charcoal/75 sm:px-6">
-                        {row.additionalRooms}
-                      </td>
-                      <td className="px-5 py-4 align-top whitespace-nowrap sm:px-6">
-                        <span className="font-bold text-brand-charcoal">{row.price}</span>
-                      </td>
-                      <td className="px-5 py-4 align-top whitespace-nowrap sm:px-6">
-                        <Link
-                          href={row.href}
-                          className="inline-flex items-center justify-center rounded-full border border-brand-charcoal/20 px-4 py-2 text-xs font-semibold text-brand-charcoal transition-colors hover:border-brand-red/40 hover:text-brand-red-dark sm:text-sm"
-                        >
-                          View Package
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      {row.package}
+                    </Link>
+                    <p className="mt-0.5 font-bold text-brand-charcoal">{row.price}</p>
+                  </div>
+                  <span
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full border border-brand-charcoal/20 text-brand-charcoal transition-transform duration-200 group-open:rotate-45 group-open:border-brand-red group-open:text-brand-red"
+                    aria-hidden="true"
+                  >
+                    +
+                  </span>
+                </summary>
+                <div className="flex flex-col gap-3 border-t border-brand-charcoal/10 px-4 py-4 text-sm">
+                  <div>
+                    <p className="text-xs font-semibold tracking-wide text-brand-charcoal/50 uppercase">
+                      Living Room
+                    </p>
+                    <p className="text-brand-charcoal/80">{row.livingRoom}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold tracking-wide text-brand-charcoal/50 uppercase">
+                      Master Bedroom
+                    </p>
+                    <p className="text-brand-charcoal/80">{row.masterBedroom}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold tracking-wide text-brand-charcoal/50 uppercase">
+                      Additional Rooms
+                    </p>
+                    <p className="text-brand-charcoal/80">{row.additionalRooms}</p>
+                  </div>
+                  <Link
+                    href={row.href}
+                    className="mt-1 inline-flex items-center justify-center rounded-full border border-brand-charcoal/20 px-4 py-2 text-xs font-semibold text-brand-charcoal transition-colors hover:border-brand-red/40 hover:text-brand-red-dark"
+                  >
+                    View Package
+                  </Link>
+                </div>
+              </details>
+            ))}
+          </div>
+
+          <div className="mt-8 hidden overflow-hidden rounded-2xl border border-brand-charcoal/10 bg-white shadow-sm sm:block">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-brand-charcoal/10 bg-brand-charcoal text-white">
+                  <th scope="col" className="px-6 py-4 font-display text-sm font-semibold">
+                    Package
+                  </th>
+                  <th scope="col" className="px-6 py-4 font-display text-sm font-semibold">
+                    Living Room
+                  </th>
+                  <th scope="col" className="px-6 py-4 font-display text-sm font-semibold">
+                    Master Bedroom
+                  </th>
+                  <th scope="col" className="px-6 py-4 font-display text-sm font-semibold">
+                    Additional Rooms
+                  </th>
+                  <th scope="col" className="px-6 py-4 font-display text-sm font-semibold">
+                    Price
+                  </th>
+                  <th scope="col" className="px-6 py-4 font-display text-sm font-semibold">
+                    <span className="sr-only">View Package</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-brand-charcoal/10">
+                {comparisonRows.map((row, index) => (
+                  <tr
+                    key={row.package}
+                    className={index % 2 === 1 ? "bg-brand-cream/40" : undefined}
+                  >
+                    <td className="px-6 py-4 align-top">
+                      <Link
+                        href={row.href}
+                        className="font-semibold text-brand-charcoal hover:text-brand-red-dark hover:underline"
+                      >
+                        {row.package}
+                      </Link>
+                    </td>
+                    <td className="px-6 py-4 align-top text-brand-charcoal/75">{row.livingRoom}</td>
+                    <td className="px-6 py-4 align-top text-brand-charcoal/75">{row.masterBedroom}</td>
+                    <td className="px-6 py-4 align-top text-brand-charcoal/75">{row.additionalRooms}</td>
+                    <td className="px-6 py-4 align-top">
+                      <span className="font-bold text-brand-charcoal">{row.price}</span>
+                    </td>
+                    <td className="px-6 py-4 align-top">
+                      <Link
+                        href={row.href}
+                        className="inline-flex items-center justify-center rounded-full border border-brand-charcoal/20 px-4 py-2 text-sm font-semibold text-brand-charcoal transition-colors hover:border-brand-red/40 hover:text-brand-red-dark"
+                      >
+                        View Package
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </Container>
       </section>
