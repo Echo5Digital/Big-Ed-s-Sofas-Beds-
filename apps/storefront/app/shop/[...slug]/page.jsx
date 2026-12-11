@@ -19,7 +19,6 @@ import FrequentlyBoughtTogether from "@/components/products/FrequentlyBoughtToge
 import ReviewsSection from "@/components/products/ReviewsSection";
 import { getCategories, getAllProducts, getProductBySlug, getProducts } from "@/lib/api/catalog";
 import { normalizeProductForCard } from "@/lib/api/normalize";
-import { priceWithTax } from "@/lib/api/tax";
 import {
   homepageDisplayRating,
   homepageDisplayReviewCount,
@@ -164,8 +163,8 @@ export async function generateMetadata({ params }) {
 // Product JSON-LD for the product detail branch of this route. Price is
 // emitted as the tax-exclusive variant price (priceCents), matching how
 // Product.price is defined by schema.org (the item's own price, not a
-// jurisdiction-specific tax-inclusive total) — tax is applied at checkout via
-// priceWithTax, same as the on-page Price component's base (pre-tax) value.
+// jurisdiction-specific tax-inclusive total) — same base price the on-page
+// Price component shows; tax is computed separately at checkout.
 function ProductJsonLd({ product, siteUrl }) {
   const defaultVariant = product.variants.find((v) => v.isActive) ?? product.variants[0];
   const totalAvailable = defaultVariant?.availability?.totalAvailable ?? 0;
@@ -409,14 +408,11 @@ async function ProductDetailPage({ product }) {
               instead of those signals being loose rows down the page. */}
           <div className="flex flex-col gap-4 rounded-2xl border border-brand-charcoal/10 bg-white p-5 shadow-sm">
             <Price
-              price={defaultVariant ? priceWithTax(defaultVariant.priceCents, defaultVariant.taxRatePercent) : 0}
-              compareAtPrice={
-                defaultVariant?.compareAtCents
-                  ? priceWithTax(defaultVariant.compareAtCents, defaultVariant.taxRatePercent)
-                  : null
-              }
+              price={defaultVariant ? defaultVariant.priceCents / 100 : 0}
+              compareAtPrice={defaultVariant?.compareAtCents ? defaultVariant.compareAtCents / 100 : null}
               size="lg"
               showDiscount
+              showTaxNote
             />
 
             <div className="flex flex-wrap items-stretch gap-2">

@@ -105,4 +105,34 @@ describe("orders.routes — POST /checkout tax", () => {
     expect(res.body.order.taxCents).toBe(4125);
     expect(res.body.order.totalCents).toBe(84125);
   });
+
+  it("charges the flat $99 delivery fee for DELIVERY orders only", async () => {
+    const deliveryRes = await request(app)
+      .post("/api/checkout")
+      .send({
+        ...checkoutPayload([{ variantId: zeroTaxVariant.id, quantity: 1 }]),
+        fulfillmentMethod: "DELIVERY",
+        deliveryAddress: {
+          line1: "123 Test St",
+          city: "Houston",
+          state: "TX",
+          postalCode: "77001",
+        },
+      });
+
+    expect(deliveryRes.status).toBe(201);
+    // 30000 subtotal, 0 tax, flat 9900 delivery fee -> 39900 total.
+    expect(deliveryRes.body.order.subtotalCents).toBe(30000);
+    expect(deliveryRes.body.order.taxCents).toBe(0);
+    expect(deliveryRes.body.order.deliveryFeeCents).toBe(9900);
+    expect(deliveryRes.body.order.totalCents).toBe(39900);
+
+    const pickupRes = await request(app)
+      .post("/api/checkout")
+      .send(checkoutPayload([{ variantId: zeroTaxVariant.id, quantity: 1 }]));
+
+    expect(pickupRes.status).toBe(201);
+    expect(pickupRes.body.order.deliveryFeeCents).toBe(0);
+    expect(pickupRes.body.order.totalCents).toBe(30000);
+  });
 });

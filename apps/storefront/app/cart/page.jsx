@@ -125,7 +125,7 @@ export default function CartPage() {
               <h2 className="font-display text-lg font-semibold text-brand-charcoal">Order Summary</h2>
               <div className="mt-4 flex flex-col gap-2.5 border-b border-brand-charcoal/10 pb-4 text-sm">
                 <div className="flex items-center justify-between text-brand-charcoal/70">
-                  <span>Subtotal (tax included)</span>
+                  <span>Subtotal</span>
                   <span className="font-semibold text-brand-charcoal">{formatCurrency(cartSubtotal)}</span>
                 </div>
                 {totalSavings > 0 && (
@@ -140,7 +140,7 @@ export default function CartPage() {
                 <span className="text-xl font-bold text-brand-charcoal">{formatCurrency(cartSubtotal)}</span>
               </div>
               <p className="mt-1 text-xs text-brand-charcoal/50">
-                Delivery fees and pickup scheduling are calculated at checkout.
+                Tax and delivery fees are calculated at checkout.
               </p>
               <Button href="/checkout" variant="primary" size="lg" icon={ArrowRight} className="mt-5 w-full">
                 Proceed to Checkout

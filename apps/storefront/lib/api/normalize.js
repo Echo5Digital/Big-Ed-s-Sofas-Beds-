@@ -1,5 +1,3 @@
-import { priceWithTax } from "./tax";
-
 // Adapts live API catalog data (multi-variant, integer-cents) into the flat,
 // dollar-based shape the existing presentational components (ProductCard,
 // Price, the product detail page) were built against for the mock data, so
@@ -20,12 +18,15 @@ export function normalizeProductForCard(product) {
     // product has more than one photo — null if it only has one, so callers
     // can just check truthiness rather than comparing against `image`.
     secondImage: product.images?.[1]?.url ?? null,
-    // Tax-inclusive — matches what checkout/POS actually charges. See
-    // lib/api/tax.js.
-    price: variant ? priceWithTax(variant.priceCents, variant.taxRatePercent) : 0,
-    compareAtPrice: variant?.compareAtCents
-      ? priceWithTax(variant.compareAtCents, variant.taxRatePercent)
-      : null,
+    // Base price, tax excluded — tax is computed and charged separately at
+    // checkout (apps/api's /checkout route, per-line from each variant's
+    // taxRatePercent). Cards/listings show only the item price.
+    price: variant ? variant.priceCents / 100 : 0,
+    compareAtPrice: variant?.compareAtCents ? variant.compareAtCents / 100 : null,
+    // Carried through to the cart line (DemoCartProvider.addToCart) so
+    // checkout can show an estimated tax before the server's authoritative
+    // figure comes back from POST /checkout.
+    taxRatePercent: variant ? Number(variant.taxRatePercent ?? 0) : 0,
     category: product.category?.slug ?? null,
     // Every category id this product belongs to — its primary category plus
     // any secondary ProductCategory tags (see schema.prisma) — used by the

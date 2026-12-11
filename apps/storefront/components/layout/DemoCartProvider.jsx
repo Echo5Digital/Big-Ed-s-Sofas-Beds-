@@ -94,6 +94,7 @@ export function DemoCartProvider({ children }) {
           image: product.image,
           price: product.price,
           compareAtPrice: product.compareAtPrice ?? null,
+          taxRatePercent: product.taxRatePercent ?? 0,
           quantity,
         },
       ];
@@ -135,6 +136,19 @@ export function DemoCartProvider({ children }) {
     [cartItems]
   );
 
+  // Estimated only — the server (POST /checkout) computes the authoritative
+  // figure the same way (per line, rounded to the cent, then summed) from
+  // each variant's live taxRatePercent. This lets checkout show a number
+  // before placing the order without guessing at a different formula.
+  const cartEstimatedTax = useMemo(
+    () =>
+      cartItems.reduce((total, item) => {
+        const lineSubtotal = item.price * item.quantity;
+        return total + Math.round(lineSubtotal * (item.taxRatePercent ?? 0)) / 100;
+      }, 0),
+    [cartItems]
+  );
+
   // Memoized so components that only read e.g. cartCount (like SiteHeader,
   // re-rendered on every navbar hover via its own local state) don't also
   // get a new context value — and therefore a forced re-render — on every
@@ -144,6 +158,7 @@ export function DemoCartProvider({ children }) {
       cartItems,
       cartCount,
       cartSubtotal,
+      cartEstimatedTax,
       addToCart,
       removeFromCart,
       updateQuantity,
@@ -151,7 +166,18 @@ export function DemoCartProvider({ children }) {
       wishlistIds,
       toggleWishlist,
     }),
-    [cartItems, cartCount, cartSubtotal, addToCart, removeFromCart, updateQuantity, clearCart, wishlistIds, toggleWishlist]
+    [
+      cartItems,
+      cartCount,
+      cartSubtotal,
+      cartEstimatedTax,
+      addToCart,
+      removeFromCart,
+      updateQuantity,
+      clearCart,
+      wishlistIds,
+      toggleWishlist,
+    ]
   );
 
   return <DemoCartContext.Provider value={value}>{children}</DemoCartContext.Provider>;

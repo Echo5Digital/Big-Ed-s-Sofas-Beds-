@@ -20,6 +20,7 @@ const { env } = require("../lib/env");
 const { markPaymentSucceeded, markPaymentFailed } = require("../services/payments.service");
 const { nextSequenceValue } = require("../lib/sequentialNumber");
 const { escapeLikeWildcards } = require("../lib/searchText");
+const { FLAT_DELIVERY_FEE_CENTS } = require("@big-eds/config");
 
 const router = express.Router();
 
@@ -131,6 +132,9 @@ router.post(
     });
     const taxCents = lineTaxCentsByIndex.reduce((sum, t) => sum + t, 0);
 
+    // Flat rate, DELIVERY orders only — PICKUP never carries a delivery fee.
+    const deliveryFeeCents = fulfillmentMethod === "DELIVERY" ? FLAT_DELIVERY_FEE_CENTS : 0;
+
     const deliveryAddressRecord = await saveCheckoutDeliveryAddress(customer.id, deliveryAddress);
 
     const order = await prisma.$transaction(async (tx) => {
@@ -146,7 +150,8 @@ router.post(
           fulfillmentMethod,
           subtotalCents,
           taxCents,
-          totalCents: subtotalCents + taxCents,
+          deliveryFeeCents,
+          totalCents: subtotalCents + taxCents + deliveryFeeCents,
           ...(deliveryAddressRecord ? { deliveryAddressId: deliveryAddressRecord.id } : {}),
           lines: {
             create: lines.map((l, i) => {
@@ -166,7 +171,7 @@ router.post(
           ...(deliveryAddressRecord
             ? {
                 deliveries: {
-                  create: { feeCents: 0, addressId: deliveryAddressRecord.id },
+                  create: { feeCents: deliveryFeeCents, addressId: deliveryAddressRecord.id },
                 },
               }
             : {}),

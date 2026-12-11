@@ -4,7 +4,7 @@ import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MapPin, Phone, Clock, Mail, Undo2, Paperclip, X } from "lucide-react";
 import Container from "@/components/ui/Container";
-import PageHero from "@/components/ui/PageHero";
+import ContactPageHero from "@/components/ui/ContactPageHero";
 import { siteConfig } from "@/lib/mock-data/site-config";
 import { api, ApiClientError } from "@/lib/api/client";
 
@@ -144,13 +144,14 @@ function ContactForm() {
 
   return (
     <div className="pb-10">
-      <PageHero
+      <ContactPageHero
         title={isReturnMode ? "Request a Return" : "Contact Us"}
         subtitle={
           isReturnMode
             ? "Tell us which order you'd like to return and we'll follow up by email."
             : "Have a question about a product, delivery, or financing? Send us a message or stop by the showroom — we're happy to help."
         }
+        image="/Big_ED_Contact.webp"
       />
 
       <Container className="mt-8">

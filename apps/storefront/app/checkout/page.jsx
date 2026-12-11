@@ -13,8 +13,10 @@ import { api, ApiClientError } from "@/lib/api/client";
 import { getCurrentCustomer } from "@/lib/api/customerAuth";
 import { getProfile, listAddresses } from "@/lib/api/customerAccount";
 import { siteConfig } from "@/lib/mock-data/site-config";
+import { FLAT_DELIVERY_FEE_CENTS } from "@big-eds/config";
 
 const NEW_ADDRESS_OPTION = "__new__";
+const FLAT_DELIVERY_FEE = FLAT_DELIVERY_FEE_CENTS / 100;
 
 function addressToFormFields(address) {
   return {
@@ -27,8 +29,10 @@ function addressToFormFields(address) {
 }
 
 export default function CheckoutPage() {
-  const { cartItems, cartSubtotal, clearCart } = useDemoCart();
+  const { cartItems, cartSubtotal, cartEstimatedTax, clearCart } = useDemoCart();
   const [fulfillment, setFulfillment] = useState("delivery");
+  const estimatedDeliveryFee = fulfillment === "delivery" ? FLAT_DELIVERY_FEE : 0;
+  const estimatedTotal = cartSubtotal + cartEstimatedTax + estimatedDeliveryFee;
   const [contact, setContact] = useState({ fullName: "", phone: "", email: "" });
   const [address, setAddress] = useState({ address1: "", address2: "", city: "", state: "", zip: "" });
   const [checkoutState, setCheckoutState] = useState("form"); // "form" | "payment" | "complete"
@@ -530,12 +534,28 @@ export default function CheckoutPage() {
                 </li>
               ))}
             </ul>
-            <div className="mt-4 flex items-center justify-between border-t border-brand-charcoal/10 pt-4 text-sm">
-              <span className="text-brand-charcoal/70">Subtotal (tax included)</span>
-              <span className="font-semibold text-brand-charcoal">{formatCurrency(cartSubtotal)}</span>
+            <div className="mt-4 flex flex-col gap-2 border-t border-brand-charcoal/10 pt-4 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-brand-charcoal/70">Subtotal</span>
+                <span className="font-semibold text-brand-charcoal">{formatCurrency(cartSubtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-brand-charcoal/70">Estimated Tax</span>
+                <span className="font-semibold text-brand-charcoal">{formatCurrency(cartEstimatedTax)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-brand-charcoal/70">Delivery</span>
+                <span className="font-semibold text-brand-charcoal">
+                  {fulfillment === "delivery" ? formatCurrency(estimatedDeliveryFee) : "Free (Pickup)"}
+                </span>
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-between border-t border-brand-charcoal/10 pt-3 text-base">
+              <span className="font-bold text-brand-charcoal">Estimated Total</span>
+              <span className="font-bold text-brand-charcoal">{formatCurrency(estimatedTotal)}</span>
             </div>
             <p className="mt-1 text-xs text-brand-charcoal/50">
-              Delivery fees are confirmed by our team before final payment.
+              Tax and delivery are estimated here and confirmed exactly when your order is placed.
             </p>
             <button
               type="submit"
