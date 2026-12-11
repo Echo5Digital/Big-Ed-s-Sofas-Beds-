@@ -93,8 +93,10 @@ export default function SiteFooter({ categories }) {
             height={siteConfig.logo.height}
             className="-ml-1.5 h-28 w-auto shrink-0 sm:ml-0 sm:h-24"
           />
-          <p className="text-[11px] font-medium tracking-[0.16em] text-balance text-brand-gold/80 sm:text-wrap sm:text-xs sm:font-normal sm:tracking-wide sm:text-white/50">
-            QUALITY FURNITURE&nbsp;&bull; COMFORT FOR LIFE
+          <p className="max-w-xs text-sm leading-relaxed text-white/60 sm:max-w-none sm:text-xs">
+            At Big Ed&rsquo;s Sofas &amp; Beds, we believe every home deserves comfort and style. Explore
+            our wide selection of sofas, sectionals, beds, bedroom furniture, dining sets, and more. Find
+            the perfect pieces to make your house feel like home, all at great value.
           </p>
         </div>
 
