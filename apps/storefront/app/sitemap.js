@@ -1,11 +1,13 @@
 import { getSiteUrl } from "@/lib/siteUrl";
-import { getCategories, getProducts } from "@/lib/api/catalog";
+import { getCategories, getAllProducts } from "@/lib/api/catalog";
 import { blogPosts } from "@/lib/mock-data/blog";
 
 const STATIC_ROUTES = [
   { path: "/", changeFrequency: "daily", priority: 1 },
   { path: "/shop", changeFrequency: "daily", priority: 0.9 },
   { path: "/shop/room-packages", changeFrequency: "weekly", priority: 0.7 },
+  { path: "/shop/room-packages/3-room", changeFrequency: "weekly", priority: 0.6 },
+  { path: "/shop/room-packages/5-room", changeFrequency: "weekly", priority: 0.6 },
   { path: "/shop/pluto-deluxe-whole-home-edition", changeFrequency: "weekly", priority: 0.6 },
   { path: "/shop/lotus-navy-3-room-package", changeFrequency: "weekly", priority: 0.6 },
   { path: "/shop/ivory-cream-boucle-hot-deals-package", changeFrequency: "weekly", priority: 0.6 },
@@ -18,6 +20,8 @@ const STATIC_ROUTES = [
   { path: "/about", changeFrequency: "monthly", priority: 0.5 },
   { path: "/contact", changeFrequency: "monthly", priority: 0.5 },
   { path: "/careers", changeFrequency: "monthly", priority: 0.3 },
+  { path: "/areas/cypress", changeFrequency: "monthly", priority: 0.5 },
+  { path: "/areas/tomball", changeFrequency: "monthly", priority: 0.5 },
   { path: "/blog", changeFrequency: "weekly", priority: 0.6 },
   { path: "/privacy-policy", changeFrequency: "yearly", priority: 0.2 },
   { path: "/terms-of-service", changeFrequency: "yearly", priority: 0.2 },
@@ -32,7 +36,9 @@ export default async function sitemap() {
   const siteUrl = getSiteUrl();
   const [categories, { products }] = await Promise.all([
     getCategories(),
-    getProducts({ pageSize: 100 }),
+    // getAllProducts pages through the whole catalog; a single 100-item
+    // request left most products out of the sitemap.
+    getAllProducts(),
   ]);
 
   const staticEntries = STATIC_ROUTES.map((route) => ({
